@@ -142,5 +142,8 @@ option(CONTROLPP_ENABLE_EXAMPLES "" OFF)
 if(CONTROLPP_ENABLE_EXAMPLES)
     add_executable(controlpp_example_lqr examples/lqr.cpp)
     target_link_libraries(controlpp_example_lqr PRIVATE controlpp::controlpp)
+
+    add_executable(controlpp_example_lqr_with_disturbance examples/lqr_with_disturbance.cpp)
+    target_link_libraries(controlpp_example_lqr_with_disturbance PRIVATE controlpp::controlpp)
 endif()
 
