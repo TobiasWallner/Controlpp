@@ -237,14 +237,8 @@ namespace controlpp
          * 
          * uses `double` as an underlying datatype
          */
-        static const inline ContinuousTransferFunction<double, 1, 0> s({0., 1.}, {1.});
-
-        /**
-         * @brief The s laplace variable as a transfer function
-         * 
-         * uses `float` as an underlying datatype
-         */
-        static const inline ContinuousTransferFunction<float, 1, 0> s_f({0.f, 1.f}, {1.f});
+        template<class T = double>
+        static const inline ContinuousTransferFunction<T, 1, 0> s({0., 1.}, {1.});
 
     }
 
