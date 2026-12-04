@@ -102,6 +102,8 @@ if (CONTROLPP_COMPILE_TEST)
         tests/test_expm.cpp
         tests/dare_Tests.cpp
 
+        tests/newPolynom_Tests.cpp
+
     )
 
     set_target_properties(controlpp_tests PROPERTIES LINKER_LANGUAGE CXX)
@@ -145,5 +147,8 @@ if(CONTROLPP_ENABLE_EXAMPLES)
 
     add_executable(controlpp_example_lqr_with_disturbance examples/lqr_with_disturbance.cpp)
     target_link_libraries(controlpp_example_lqr_with_disturbance PRIVATE controlpp::controlpp)
+
+    add_executable(controlpp_example_polynom examples/polynom.cpp)
+    target_link_libraries(controlpp_example_polynom PRIVATE controlpp::controlpp)
 endif()
 
