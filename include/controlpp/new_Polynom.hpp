@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <exception>
+#include <initializer_list>
 
 #include <Eigen/Dense>
 
@@ -71,6 +72,55 @@ namespace controlpp{
 
         public:
 
+            NewPolynom(){
+                this->vector_.setZero();
+            };
+
+            template<std::convertible_to<T> U>
+            NewPolynom(const std::initializer_list<U>& ilist){
+                this->assign(ilist);
+            }
+
+            template<std::convertible_to<T> U>
+            NewPolynom(const U* data, std::size_t size){
+                this->assign(data, size);
+            }
+
+            template<std::convertible_to<T> U>
+            NewPolynom& operator=(std::initializer_list<U>& ilist){
+                this->assign(ilist);
+                return *this;
+            }
+
+            template<std::convertible_to<T> U>
+            void assign(const std::initializer_list<U>& ilist){
+                this->assign(ilist.begin(), ilist.end());
+            }
+
+            template<std::convertible_to<T> U>
+            void assign(const U* data, std::size_t size){
+                this->resize(size);
+                std::size_t i = 0;
+                for(; (i != this->size()) && (i != size); ++i){
+                    this->at(i) = data[i];
+                }
+                for(; (i != this->size()); ++i){
+                    this->at(i) = T(0);
+                }
+            }
+
+            template<class Itr>
+            void assign(Itr first, Itr last){
+                this->resize(std::distance(first, last));
+                auto this_itr = this->begin();
+                for(; (first != last) && (this_itr != this->end()); ++this_itr, (void)++first){
+                    *this_itr = *first;
+                }
+                for(; (this_itr != this->end()); ++this_itr){
+                    *this_itr = T(0);
+                }
+            }
+
             std::size_t size() const { return this->vector_.size(); }
 
             std::size_t capacity() const { 
@@ -86,11 +136,15 @@ namespace controlpp{
 
             void resize(std::size_t n){
                 if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Static){
-                    if(this->size() != n){
+                    if(this->size() < n){
                         throw std::invalid_argument("Controlpp: Cannot resize static storage");
                     }
+                    // zero remaining elements
+                    for(std::size_t i = n; i < this->size(); ++i){
+                        this->at(i) = 0;
+                    }
                 }else if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Bounded){
-                    if(n >= this->capacity()){
+                    if(n > this->capacity()){
                         throw std::invalid_argument("Controlpp: Cannot resize bounded storage past its capacity");
                     }
                     this->vector_.resize(n);
@@ -120,9 +174,9 @@ namespace controlpp{
             vector_type& vector() {return this->vector_;}
             const vector_type& vector() const {return this->vector_;}
 
-            T* begin() {return this->data();}
-            const T* begin() const {return this->data();}
-            const T* cbegin() const {return this->date();}
+            T* begin() {return this->vector_.data();}
+            const T* begin() const {return this->vector_.data();}
+            const T* cbegin() const {return this->vector_.date();}
 
             T* end() {return this->begin() + this->size();}
             const T* end() const {return this->begin() + this->size();}
@@ -136,11 +190,14 @@ namespace controlpp{
                 }
                 --i; // i is now pointing at the last element instead of past it
 
-                while(i > 1){
-                    if(this->at(i) != T(0)){
-                        return i;
-                    }
+                while((i > 1) && (this->at(i) == T(0))){
+                    --i;
                 }
+                if(this->at(i) == T(0)){
+                    --i;
+                }
+
+                return i;
             }
 
 
@@ -156,7 +213,5 @@ namespace controlpp{
             }
 
     };
-
-    
 
 } // namespace name
