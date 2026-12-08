@@ -20,18 +20,6 @@ enum class EStorageType{
 };
 
 /**
- * @brief Declares fixed-size storage with `size` coefficient slots.
- *
- * A statically sized buffer always reports its full capacity as its size.
- * The size argument to `resize` is a validation request; it cannot change the
- * physical number of elements.
- */
-struct Static
-{
-    std::size_t size;
-};
-
-/**
  * @brief Declares inline storage with a runtime size and fixed maximum capacity.
  */
 struct Bounded
@@ -52,37 +40,36 @@ inline constexpr Dynamic_t Dynamic;
 /**
  * @brief Compile-time metadata for a storage policy.
  *
- * @tparam Storage Storage policy value, such as `Static{4}`, `Bounded{8}`,
- *         or `Dynamic`.
+ * @tparam Storage Storage policy value, such as `4`, `Bounded{8}`, or
+ *         `Dynamic`.
  */
 template<auto Storage>
 struct StorageTraits;
 
 /**
- * @brief Storage metadata for an explicitly-sized static policy.
+ * @brief Canonical metadata for a fixed capacity represented as std::size_t.
  */
-template<Static Storage>
-struct StorageTraits<Storage>
-{
-    static_assert(Storage.size > 0,
-                  "Controlpp: Static storage must have positive capacity");
-
-    static constexpr EStorageType type = EStorageType::Static;
-    static constexpr std::size_t capacity = Storage.size;
-};
-
-/**
- * @brief Storage metadata for an integral static-capacity shorthand.
- */
-template<std::integral auto Capacity>
-struct StorageTraits<Capacity>
+template<std::size_t Capacity>
+struct StaticStorageTraits
 {
     static_assert(Capacity > 0,
                   "Controlpp: Static storage must have positive capacity");
 
     static constexpr EStorageType type = EStorageType::Static;
-    static constexpr std::size_t capacity =
-        static_cast<std::size_t>(Capacity);
+    static constexpr std::size_t capacity = Capacity;
+};
+
+/**
+ * @brief Normalizes an integral storage argument to the canonical size_t form.
+ *
+ * This preserves concise arguments such as `Vector<double, 4>` while sharing
+ * the fixed-capacity metadata implementation across integral argument types.
+ */
+template<std::integral auto Capacity>
+struct StorageTraits<Capacity>
+    : StaticStorageTraits<static_cast<std::size_t>(Capacity)>
+{
+    static_assert(Capacity > 0, "Controlpp: Static storage must have positive capacity");
 };
 
 /**
@@ -129,143 +116,10 @@ template<class T, auto Storage>
 class StorageBuffer;
 
 /**
- * @brief Fixed-capacity inline storage declared with `Static{N}`.
- *
- * The physical size and capacity are both N. `resize(n)` validates that n
- * fits and clears elements at indices n and above; it does not change size().
- */
-template<class T, Static Storage>
-class StorageBuffer<T, Storage>
-{
-public:
-    /// @brief Number of inline elements.
-    static constexpr std::size_t Capacity =
-        StorageTraits<Storage>::capacity;
-
-    /// @brief Underlying contiguous storage type.
-    using array_type = std::array<T, Capacity>;
-
-private:
-    array_type data_{};
-
-public:
-    /// @brief Constructs a zero-initialized buffer.
-    StorageBuffer()
-    {
-        data_.fill(T{});
-    }
-
-    /**
-     * @brief Constructs a buffer and validates the requested usable length.
-     * @param count Requested element count; must not exceed capacity.
-     */
-    explicit StorageBuffer(std::size_t count)
-    {
-        resize(count);
-    }
-
-    /// @brief Returns the fixed physical element count.
-    std::size_t size() const noexcept
-    {
-        return Capacity;
-    }
-
-    /// @brief Returns the fixed number of inline element slots.
-    std::size_t capacity() const noexcept
-    {
-        return Capacity;
-    }
-
-    /**
-     * @brief Validates a requested length and clears the unused tail.
-     * @param count Requested length.
-     * @throws StorageOverflow if count exceeds capacity.
-     */
-    void resize(std::size_t count)
-    {
-        if (count > Capacity)
-        {
-            throw StorageOverflow(
-                "Controlpp: Static storage capacity exceeded");
-        }
-        for (std::size_t i = count; i < Capacity; ++i)
-        {
-            data_[i] = T{};
-        }
-    }
-
-    /**
-     * @brief Validates a requested length and initializes newly requested
-     *        values with `value`.
-     *
-     * Static buffers have no runtime size; values before count are retained
-     * and the tail after count is reset to T{}.
-     */
-    void resize(std::size_t count, const T&)
-    {
-        resize(count);
-    }
-
-    /**
-     * @brief Checks whether the requested capacity is supported.
-     * @param count Requested capacity.
-     * @throws StorageOverflow if count exceeds capacity.
-     */
-    void reserve(std::size_t count)
-    {
-        if (count > Capacity)
-        {
-            throw StorageOverflow(
-                "Controlpp: Static storage capacity exceeded");
-        }
-    }
-
-    /// @brief Resets all elements to T{} without releasing storage.
-    void clear() noexcept
-    {
-        data_.fill(T{});
-    }
-
-    /// @brief Does nothing because static storage cannot release capacity.
-    void shrink_to_fit() noexcept
-    {
-    }
-
-    /// @brief Returns a pointer to the first element.
-    T* data() noexcept
-    {
-        return data_.data();
-    }
-
-    /// @brief Returns a const pointer to the first element.
-    const T* data() const noexcept
-    {
-        return data_.data();
-    }
-
-    /**
-     * @brief Returns an element by index without bounds checking.
-     * @param index Element index in [0, size()).
-     */
-    T& operator[](std::size_t index) noexcept
-    {
-        return data_[index];
-    }
-
-    /**
-     * @brief Returns a const element by index without bounds checking.
-     * @param index Element index in [0, size()).
-     */
-    const T& operator[](std::size_t index) const noexcept
-    {
-        return data_[index];
-    }
-};
-
-/**
  * @brief Fixed-capacity inline storage selected by an integral capacity.
  *
- * This is the shorthand equivalent of `Static{Capacity}`.
+ * The physical size and capacity both equal Capacity. resize() validates the
+ * requested size but does not change the fixed physical element count.
  */
 template<class T, std::integral auto CapacityValue>
 class StorageBuffer<T, CapacityValue>
@@ -515,9 +369,9 @@ public:
 };
 
 /**
- * @brief Dynamic storage with a 16-element small-buffer optimization.
+ * @brief Dynamic storage with a 9-element small-buffer optimization.
  *
- * The buffer starts in inline storage. On the first request exceeding 16
+ * The buffer starts in inline storage. On the first request exceeding 9
  * elements, it moves to heap storage and uses that allocation until
  * shrink_to_fit() is called. If the active size then fits inline, shrink_to_fit
  * moves the values back to the inline buffer and releases the heap allocation.
@@ -527,7 +381,7 @@ class StorageBuffer<T, Storage>
 {
 public:
     /// @brief Number of elements kept inline before heap allocation is needed.
-    static constexpr std::size_t InlineCapacity = 16;
+    static constexpr std::size_t InlineCapacity = 9;
 
 private:
     std::array<T, InlineCapacity> inline_data_{};
@@ -554,7 +408,7 @@ public:
         return size_;
     }
 
-    /// @brief Returns active storage capacity (16 inline or heap capacity).
+    /// @brief Returns active storage capacity (9 inline or heap capacity).
     std::size_t capacity() const noexcept
     {
         return using_heap_ ? heap_data_.capacity() : InlineCapacity;
