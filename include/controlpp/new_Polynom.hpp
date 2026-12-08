@@ -1,11 +1,15 @@
 #pragma once
 
 #include <concepts>
+#include <charconv>
 #include <cstddef>
 #include <exception>
 #include <initializer_list>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
+#include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 
@@ -694,6 +698,108 @@ namespace controlpp{
     std::ostream& operator<<(std::ostream& stream, const NewPolynom<T, Storage>& p){
         print(stream, p.view());
         return stream;
+    }
+
+
+    // parsing
+    // --------------------------------------------------------------------------------------------------------
+
+    /**
+     * Returns the highest order found in the parsed prefix, or zero when no
+     * polynomial term can be parsed. An empty variable also returns zero.
+     */
+    std::size_t polynom_order(std::string_view str, std::string_view var="x");
+
+
+    bool is_space(char character) noexcept;
+
+    void skip_polynomial_spaces(std::string_view str, std::size_t& pos) noexcept;
+
+    bool parse_polynomial_number(
+            std::string_view str,
+            std::size_t pos,
+            long double& value,
+            std::size_t& end) noexcept;
+
+    struct PolynomialTerm
+    {
+        long double coefficient = 0.0L;
+        std::size_t power = 0;
+        std::size_t end = 0;
+    };
+
+    bool parse_polynomial_term(
+            std::string_view str,
+            std::string_view var,
+            std::size_t pos,
+            bool first_term,
+            PolynomialTerm& term);
+
+
+    /**
+     * Parses a polynomial prefix into p and returns the number of consumed
+     * characters. Returns zero for invalid input, an empty variable, or when
+     * the output storage cannot hold the parsed order. On a zero return p is
+     * left unchanged. Trailing text that does not begin another signed term
+     * ends the successfully parsed prefix.
+     *
+     * Storage allocation failures may still propagate from the polynomial's
+     * resize operation.
+     */
+    template<class T, auto Storage>
+    std::size_t parse(std::string_view str, NewPolynom<T, Storage>& p, std::string_view var="x"){
+        if(var.empty())
+        {
+            return 0;
+        }
+
+        std::size_t order = 0;
+        std::size_t consumed = 0;
+        std::size_t pos = 0;
+        bool first_term = true;
+        PolynomialTerm term;
+        while(parse_polynomial_term(str, var, pos, first_term, term))
+        {
+            if(term.power == std::numeric_limits<std::size_t>::max())
+            {
+                return 0;
+            }
+            if(term.power > order)
+            {
+                order = term.power;
+            }
+            consumed = term.end;
+            pos = term.end;
+            first_term = false;
+        }
+
+        if(first_term)
+        {
+            return 0;
+        }
+
+        const std::size_t required_size = order + 1;
+        if constexpr(StorageTraits<Storage>::type != EStorageType::Dynamic){
+            if(required_size > StorageTraits<Storage>::capacity){
+                return 0;
+            }
+        }
+
+        p.resize(required_size);
+        for(std::size_t i = 0; i < p.size(); ++i){
+            p[i] = T{};
+        }
+
+        pos = 0;
+        first_term = true;
+        while(parse_polynomial_term(str, var, pos, first_term, term))
+        {
+            p[term.power] += static_cast<T>(term.coefficient);
+            pos = term.end;
+            first_term = false;
+        }
+
+        return consumed;
     }
 
 } // namespace name

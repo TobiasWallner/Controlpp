@@ -172,6 +172,149 @@ TEST(NewPolynom, views_are_implicitly_constructible_from_polynomial_lvalues)
     EXPECT_DOUBLE_EQ(polynomial[0], 4.0);
 }
 
+TEST(NewPolynom, parse_polynomial_examples)
+{
+    using namespace controlpp;
+
+    const std::string_view examples[] = {
+        "1 + 2x + 3x^2 + 4x^3",
+        "-1 + 2x - 3x^2 + 4x^3",
+        "2x - 3x^2 + 4x^3",
+        "1x^0 - 2x^1 + 3x^2 - 4x^3",
+        "-2*x + 3*x^2 - 4*x^3",
+    };
+
+    for(std::size_t sample = 0; sample < std::size(examples); ++sample)
+    {
+        NewPolynom<double, Dynamic> polynomial;
+        const std::size_t parsed = parse(examples[sample], polynomial);
+
+        EXPECT_EQ(parsed, examples[sample].size());
+        ASSERT_EQ(polynomial.size(), 4U);
+        if(sample == 0)
+        {
+            EXPECT_DOUBLE_EQ(polynomial[0], 1.0);
+            EXPECT_DOUBLE_EQ(polynomial[1], 2.0);
+            EXPECT_DOUBLE_EQ(polynomial[2], 3.0);
+            EXPECT_DOUBLE_EQ(polynomial[3], 4.0);
+        }
+        else if(sample == 1)
+        {
+            EXPECT_DOUBLE_EQ(polynomial[0], -1.0);
+            EXPECT_DOUBLE_EQ(polynomial[1], 2.0);
+            EXPECT_DOUBLE_EQ(polynomial[2], -3.0);
+            EXPECT_DOUBLE_EQ(polynomial[3], 4.0);
+        }
+        else if(sample == 2)
+        {
+            EXPECT_DOUBLE_EQ(polynomial[0], 0.0);
+            EXPECT_DOUBLE_EQ(polynomial[1], 2.0);
+            EXPECT_DOUBLE_EQ(polynomial[2], -3.0);
+            EXPECT_DOUBLE_EQ(polynomial[3], 4.0);
+        }
+        else if(sample == 3)
+        {
+            EXPECT_DOUBLE_EQ(polynomial[0], 1.0);
+            EXPECT_DOUBLE_EQ(polynomial[1], -2.0);
+            EXPECT_DOUBLE_EQ(polynomial[2], 3.0);
+            EXPECT_DOUBLE_EQ(polynomial[3], -4.0);
+        }
+        else
+        {
+            EXPECT_DOUBLE_EQ(polynomial[0], 0.0);
+            EXPECT_DOUBLE_EQ(polynomial[1], -2.0);
+            EXPECT_DOUBLE_EQ(polynomial[2], 3.0);
+            EXPECT_DOUBLE_EQ(polynomial[3], -4.0);
+        }
+    }
+}
+
+TEST(NewPolynom, parse_polynomial_accepts_spacing_reordering_and_duplicate_powers)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial;
+    constexpr std::string_view input = " 3 * x ^ 2 - 4x + 1 + 2x^0";
+    const std::size_t parsed = parse(input, polynomial);
+
+    EXPECT_EQ(parsed, input.size());
+    ASSERT_EQ(polynomial.size(), 3U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 3.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], -4.0);
+    EXPECT_DOUBLE_EQ(polynomial[2], 3.0);
+}
+
+TEST(NewPolynom, parse_polynomial_supports_implicit_coefficient_and_custom_variable)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial;
+    constexpr std::string_view input = "- s + 2.5 * s ^ 2";
+    const std::size_t parsed = parse(input, polynomial, "s");
+
+    EXPECT_EQ(parsed, input.size());
+    ASSERT_EQ(polynomial.size(), 3U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 0.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], -1.0);
+    EXPECT_DOUBLE_EQ(polynomial[2], 2.5);
+}
+
+TEST(NewPolynom, parse_polynomial_constants_and_zero_exponents)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial;
+    constexpr std::string_view input = " 5 - 2x^0 + 3x^1 ";
+    const std::size_t parsed = parse(input, polynomial);
+
+    EXPECT_EQ(parsed, input.size() - 1);
+    ASSERT_EQ(polynomial.size(), 2U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 3.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], 3.0);
+    EXPECT_EQ(polynom_order("x + x^0 + 2*x^7"), 7U);
+}
+
+TEST(NewPolynom, parse_polynomial_returns_prefix_length_and_preserves_output_on_no_match)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial{8.0, 9.0};
+    constexpr std::string_view input = "1 + 2x trailing";
+    const std::size_t parsed = parse(input, polynomial);
+
+    EXPECT_EQ(parsed, input.find(" trailing"));
+    ASSERT_EQ(polynomial.size(), 2U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 1.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], 2.0);
+
+    const std::size_t no_match = parse("not a polynomial", polynomial);
+    EXPECT_EQ(no_match, 0U);
+    ASSERT_EQ(polynomial.size(), 2U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 1.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], 2.0);
+}
+
+TEST(NewPolynom, parse_polynomial_returns_zero_if_result_exceeds_fixed_capacity)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, 2> polynomial{7.0, 8.0};
+    EXPECT_EQ(parse("1 + 2x^2", polynomial), 0U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 7.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], 8.0);
+}
+
+TEST(NewPolynom, parse_polynomial_returns_zero_for_empty_variable)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial{7.0, 8.0};
+    EXPECT_EQ(parse("1 + 2x", polynomial, ""), 0U);
+    ASSERT_EQ(polynomial.size(), 2U);
+    EXPECT_DOUBLE_EQ(polynomial[0], 7.0);
+    EXPECT_DOUBLE_EQ(polynomial[1], 8.0);
+}
+
 TEST(NewPolynom, Static_addition){
     using namespace controlpp;
 

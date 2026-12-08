@@ -45,6 +45,7 @@ BPMMakeAvailable()
 
 add_library(controlpp STATIC
     src/Bode.cpp
+    src/NewPolynom.cpp
 )
 
 # target_compile_features(controlpp PRIVATE cxx_std_20)
