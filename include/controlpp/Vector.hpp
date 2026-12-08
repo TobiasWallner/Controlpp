@@ -19,13 +19,13 @@ namespace controlpp
 /**
  * @brief Contiguous one-dimensional storage with an Eigen-compatible map API.
  *
- * Static storage uses all its declared slots. Bounded and dynamic storage
+ * Fixed-size integer storage uses all its declared slots. Bounded and dynamic storage
  * maintain a runtime size. `vector()` and `array()` return non-owning Eigen
  * maps over the active elements, so Eigen expressions can read and write the
  * wrapper's storage directly.
  *
  * @tparam T Coefficient type.
- * @tparam Storage Storage policy: Static, Bounded, or Dynamic.
+ * @tparam Storage A fixed-size integer capacity, Bounded tag, or Dynamic tag.
  */
 template<class T, auto Storage = Dynamic>
 class Vector
@@ -612,7 +612,7 @@ using DynamicVector = Vector<T, Dynamic>;
 
 /// @brief Fixed-length vector with Capacity coefficients.
 template<class T, std::size_t Capacity>
-using StaticVector = Vector<T, Static{Capacity}>;
+using StaticVector = Vector<T, Capacity>;
 
 /// @brief Runtime-sized vector with inline maximum capacity.
 template<class T, std::size_t Capacity>

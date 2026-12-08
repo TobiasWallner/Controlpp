@@ -3,6 +3,8 @@
 #include <concepts>
 #include <exception>
 #include <initializer_list>
+#include <utility>
+#include <utility>
 
 #include <Eigen/Dense>
 
@@ -19,7 +21,7 @@ namespace controlpp{
      * @code{.cpp}
      *  using namespace controlpp;
      *  Polynom<double, 3> p1; // polynom with 3 statically allocated coefficients grows with operations like multiplications
-     *  Polynom<double, Static<3>> p2; // polynom with 3 statically allocated coefficients grows with operations like multiplications
+     *  Polynom<double, 3> p2; // polynomial with 3 statically allocated coefficients
      *  Polynom<double, Bounded<4>> p3;// polynom with 4 statically allocated coefficients, does not grow with operations
      *  Polynom<double, Dynamic>
      * @endcode
@@ -218,6 +220,12 @@ namespace controlpp{
                 }
             }
 
+            void trim(){
+                if constexpr (StorageTraits<Storage>::type != EStorageType::Static){
+                    this->resize(this->order() + 1);
+                }
+            }
+
             template<class U>
             auto eval(const U& x) const -> decltype(T{} * x + T{}){
                 using ResultType = decltype(T{} * x + T{});
@@ -247,27 +255,186 @@ namespace controlpp{
 
     };
 
-    // These supported specializations are explicitly instantiated by the
-    // library. Keep other coefficient types and storage sizes header-defined.
-#define CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, N) \
-    extern template class NewPolynom<T, N>; \
-    extern template class NewPolynom<T, Static{N}>
+    // Operator +
+    // -----------------------------------------------------------------------------------------------------
 
-#define CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(T) \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 1); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 2); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 3); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 4); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 5); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 6); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 7); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 8); \
-    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 9)
+    template<auto S1, auto S2>
+    consteval auto polynomial_addition_storage()
+    {
+        constexpr EStorageType kind1 = StorageTraits<S1>::type;
+        constexpr EStorageType kind2 = StorageTraits<S2>::type;
+        constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
+        constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
+        constexpr std::size_t max_capacity = ((capacity1 > capacity2) ? capacity1 : capacity2);
 
-    CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(float);
-    CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(double);
+        if constexpr (kind1 == EStorageType::Dynamic ||
+                      kind2 == EStorageType::Dynamic)
+        {
+            return Dynamic;
+        }
+        else if constexpr (kind1 == EStorageType::Bounded ||
+                           kind2 == EStorageType::Bounded)
+        {
+            return Bounded{max_capacity};
+        }
+        else
+        {
+            return max_capacity;
+        }
+    }
 
-#undef CONTROLPP_EXTERN_NEW_POLYNOM_SIZES
-#undef CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION
+    template<class T1, class T2, auto S1, auto S2>
+    auto operator+(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), polynomial_addition_storage<S1, S2>()>
+    {
+        using result_value_type = decltype(std::declval<T1>() + std::declval<T2>());
+        constexpr auto result_storage = polynomial_addition_storage<S1, S2>();
+        NewPolynom<result_value_type, result_storage> result;
+
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        if constexpr (StorageTraits<result_storage>::type != EStorageType::Static){
+            result.resize(result_size);
+        }
+
+        for (std::size_t i = 0; i < result_size; ++i){
+            const result_value_type lhs = (i < p1.size()) ? static_cast<result_value_type>(p1[i]) : result_value_type{};
+            const result_value_type rhs = (i < p2.size()) ? static_cast<result_value_type>(p2[i]) : result_value_type{};
+            result[i] = lhs + rhs;
+        }
+        result.trim(); // trim to check if therms have cancelled
+        return result;
+    }
+
+    template<class T1, class T2, auto S2>
+    auto operator-(NewPolynom<T1, Dynamic>&& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        p1.resize(result_size);
+
+        for (std::size_t i = 0; i < p2.size(); ++i){
+            p1[i] += p2[i];
+        }
+
+        p1.trim(); // trim to check if therms have cancelled
+        return p1;
+    }
+
+    template<class T1, class T2, auto S1>
+    auto operator-(const NewPolynom<T1, S1>& p1, NewPolynom<T2, Dynamic>&& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        p2.resize(result_size);
+
+        for (std::size_t i = 0; i < p1.size(); ++i){
+            p2[i] = p1[i] + p2[i];
+        }
+        
+        p2.trim(); // trim to check if therms have cancelled
+        return p2;
+    }
+
+    template<class T1, class T2>
+    auto operator+(NewPolynom<T1, Dynamic>&& p1, NewPolynom<T2, Dynamic>&& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        if(p1.size() > p2.size()){
+            p1.resize(result_size);
+            for (std::size_t i = 0; i < p1.size(); ++i){
+                p1[i] = p1[i] + p2[i];
+            }
+            p1.trim(); // trim to check if therms have cancelled
+            return p1;
+        }else{
+            p2.resize(result_size);
+            for (std::size_t i = 0; i < p1.size(); ++i){
+                p2[i] = p1[i] + p2[i];
+            }
+            p2.trim(); // trim to check if therms have cancelled
+            return p2;
+        }
+    }
+
+    // operator -
+    // ---------------------------------------------------------------------------------------------------------------------
+
+    template<class T1, class T2, auto S1, auto S2>
+    auto operator-(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), polynomial_addition_storage<S1, S2>()>
+    {
+        using result_value_type = decltype(std::declval<T1>() - std::declval<T2>());
+        constexpr auto result_storage = polynomial_addition_storage<S1, S2>();
+        NewPolynom<result_value_type, result_storage> result;
+
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        if constexpr (StorageTraits<result_storage>::type != EStorageType::Static){
+            result.resize(result_size);
+        }
+
+        for (std::size_t i = 0; i < result_size; ++i){
+            const result_value_type lhs = (i < p1.size()) ? static_cast<result_value_type>(p1[i]) : result_value_type{};
+            const result_value_type rhs = (i < p2.size()) ? static_cast<result_value_type>(p2[i]) : result_value_type{};
+            result[i] = lhs - rhs;
+        }
+        result.trim(); // trim to check if therms have cancelled
+        return result;
+    }
+
+    template<class T1, class T2, auto S2>
+    auto operator-(NewPolynom<T1, Dynamic>&& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        p1.resize(result_size);
+
+        for (std::size_t i = 0; i < p2.size(); ++i){
+            p1[i] -= p2[i];
+        }
+
+        p1.trim(); // trim to check if therms have cancelled
+        return p1;
+    }
+
+    template<class T1, class T2, auto S1>
+    auto operator-(const NewPolynom<T1, S1>& p1, NewPolynom<T2, Dynamic>&& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        p2.resize(result_size);
+
+        for (std::size_t i = 0; i < p1.size(); ++i){
+            p2[i] = p1[i] - p2[i];
+        }
+        
+        p2.trim(); // trim to check if therms have cancelled
+        return p2;
+    }
+
+    template<class T1, class T2>
+    auto operator-(NewPolynom<T1, Dynamic>&& p1, NewPolynom<T2, Dynamic>&& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), Dynamic>
+    {
+        const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
+        if(p1.size() > p2.size()){
+            p1.resize(result_size);
+            for (std::size_t i = 0; i < p1.size(); ++i){
+                p1[i] = p1[i] - p2[i];
+            }
+            p1.trim(); // trim to check if therms have cancelled
+            return p1;
+        }else{
+            p2.resize(result_size);
+            for (std::size_t i = 0; i < p1.size(); ++i){
+                p2[i] = p1[i] - p2[i];
+            }
+            p2.trim(); // trim to check if therms have cancelled
+            return p2;
+        }
+    }
+
+    // Formating
+    // ---------------------------------------------------------------------------------------
 
 } // namespace name

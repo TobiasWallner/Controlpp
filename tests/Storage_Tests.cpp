@@ -8,10 +8,14 @@ TEST(StorageTraits, policy_metadata)
 {
     using namespace controlpp;
 
-    static_assert(StorageTraits<Static{4}>::type == EStorageType::Static);
-    static_assert(StorageTraits<Static{4}>::capacity == 4);
     static_assert(StorageTraits<3>::type == EStorageType::Static);
     static_assert(StorageTraits<3>::capacity == 3);
+    static_assert(StorageTraits<4>::capacity ==
+                  StaticStorageTraits<4>::capacity);
+    static_assert(StorageTraits<4U>::capacity ==
+                  StaticStorageTraits<4>::capacity);
+    static_assert(StorageTraits<4UL>::capacity ==
+                  StaticStorageTraits<4>::capacity);
     static_assert(StorageTraits<Bounded{5}>::type == EStorageType::Bounded);
     static_assert(StorageTraits<Bounded{5}>::capacity == 5);
     static_assert(StorageTraits<Dynamic>::type == EStorageType::Dynamic);
@@ -23,7 +27,7 @@ TEST(StorageBuffer, static_storage)
 {
     using namespace controlpp;
 
-    StorageBuffer<int, Static{4}> storage;
+    StorageBuffer<int, 4> storage;
 
     EXPECT_EQ(storage.size(), 4U);
     EXPECT_EQ(storage.capacity(), 4U);

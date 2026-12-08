@@ -7,8 +7,8 @@ int main(){
     using namespace controlpp;
 
     {
-        NewPolynom<double, Static{4}> p;
-        std::cout << "NewPolynom<double, Static{4}>" << std::endl;
+        NewPolynom<double, 4> p;
+        std::cout << "NewPolynom<double, 4>" << std::endl;
         std::cout << "p.size(): " << p.size() << std::endl;
         std::cout << "p.capacity(): " << p.capacity() << std::endl;
     }
