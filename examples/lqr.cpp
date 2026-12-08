@@ -11,7 +11,7 @@
  * - `controlpp::lqr_feed_forward()`
  */
 int main(){
-    using namespace controlpp::tf;
+    auto s = controlpp::tf::s<double>;
 
     const auto G = ((s - 1) * (s - 3)) / ( (s - 2) * (s - 4) * (s*s + s - 1));
     std::cout << "G:\n" << G << "\n" << std::endl;
