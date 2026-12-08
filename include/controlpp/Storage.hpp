@@ -13,8 +13,7 @@ namespace controlpp
 /**
  * @brief Identifies the allocation strategy used by a storage buffer.
  */
-enum class EStorageType
-{
+enum class EStorageType{
     Static,
     Bounded,
     Dynamic
@@ -51,20 +50,19 @@ struct Dynamic_t
 inline constexpr Dynamic_t Dynamic;
 
 /**
- * @brief Compile-time storage metadata for a coefficient type and policy.
+ * @brief Compile-time metadata for a storage policy.
  *
- * @tparam T Element type.
  * @tparam Storage Storage policy value, such as `Static{4}`, `Bounded{8}`,
  *         or `Dynamic`.
  */
-template<class T, auto Storage>
+template<auto Storage>
 struct StorageTraits;
 
 /**
  * @brief Storage metadata for an explicitly-sized static policy.
  */
-template<class T, Static Storage>
-struct StorageTraits<T, Storage>
+template<Static Storage>
+struct StorageTraits<Storage>
 {
     static_assert(Storage.size > 0,
                   "Controlpp: Static storage must have positive capacity");
@@ -76,8 +74,8 @@ struct StorageTraits<T, Storage>
 /**
  * @brief Storage metadata for an integral static-capacity shorthand.
  */
-template<class T, std::integral auto Capacity>
-struct StorageTraits<T, Capacity>
+template<std::integral auto Capacity>
+struct StorageTraits<Capacity>
 {
     static_assert(Capacity > 0,
                   "Controlpp: Static storage must have positive capacity");
@@ -90,11 +88,9 @@ struct StorageTraits<T, Capacity>
 /**
  * @brief Storage metadata for bounded inline storage.
  */
-template<class T, Bounded Storage>
-struct StorageTraits<T, Storage>
-{
-    static_assert(Storage.size > 0,
-                  "Controlpp: Bounded storage must have positive capacity");
+template<Bounded Storage>
+struct StorageTraits<Storage>{
+    static_assert(Storage.size > 0, "Controlpp: Bounded storage must have positive capacity");
 
     static constexpr EStorageType type = EStorageType::Bounded;
     static constexpr std::size_t capacity = Storage.size;
@@ -103,12 +99,10 @@ struct StorageTraits<T, Storage>
 /**
  * @brief Storage metadata for dynamically allocated storage.
  */
-template<class T, Dynamic_t Storage>
-struct StorageTraits<T, Storage>
-{
+template<Dynamic_t Storage>
+struct StorageTraits<Storage>{
     static constexpr EStorageType type = EStorageType::Dynamic;
-    static constexpr std::size_t capacity =
-        std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t capacity = std::numeric_limits<std::size_t>::max();
 };
 
 /**
@@ -146,7 +140,7 @@ class StorageBuffer<T, Storage>
 public:
     /// @brief Number of inline elements.
     static constexpr std::size_t Capacity =
-        StorageTraits<T, Storage>::capacity;
+        StorageTraits<Storage>::capacity;
 
     /// @brief Underlying contiguous storage type.
     using array_type = std::array<T, Capacity>;
@@ -392,7 +386,7 @@ class StorageBuffer<T, Storage>
 public:
     /// @brief Maximum number of elements held inline.
     static constexpr std::size_t Capacity =
-        StorageTraits<T, Storage>::capacity;
+        StorageTraits<Storage>::capacity;
 
 private:
     std::array<T, Capacity> data_{};

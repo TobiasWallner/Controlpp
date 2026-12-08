@@ -103,6 +103,7 @@ if (CONTROLPP_COMPILE_TEST)
         tests/dare_Tests.cpp
 
         tests/newPolynom_Tests.cpp
+        tests/Storage_Tests.cpp
 
     )
 
@@ -151,4 +152,3 @@ if(CONTROLPP_ENABLE_EXAMPLES)
     add_executable(controlpp_example_polynom examples/polynom.cpp)
     target_link_libraries(controlpp_example_polynom PRIVATE controlpp::controlpp)
 endif()
-
