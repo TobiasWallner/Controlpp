@@ -6,45 +6,10 @@
 
 #include <Eigen/Dense>
 
+#include <controlpp/Storage.hpp>
+#include <controlpp/Vector.hpp>
+
 namespace controlpp{
-
-
-    enum class EStorageType{Static, Bounded, Dynamic};
-    struct Static{
-        std::size_t size;
-    };
-    struct Bounded{
-        std::size_t size;
-    };
-    struct Dynamic_t{};
-    constexpr Dynamic_t Dynamic;
-
-    template<class T, auto StorageType = Dynamic>
-    struct StorageSelector;
-
-    template<class T, Static S>
-    struct StorageSelector<T, S>{
-        static constexpr EStorageType etype = EStorageType::Static;
-        using type = Eigen::Matrix<T, S.size, 1>;
-    };
-
-    template<class T, std::integral auto N>
-    struct StorageSelector<T, N>{
-        static constexpr EStorageType etype = EStorageType::Static;
-        using type = Eigen::Matrix<T, N, 1>;
-    };
-
-    template<class T, Bounded B>
-    struct StorageSelector<T, B>{
-        static constexpr EStorageType etype = EStorageType::Bounded;
-        using type = Eigen::Matrix<T, Eigen::Dynamic, 1, 0, B.size, 1>;
-    };
-
-    template<class T, Dynamic_t D>
-    struct StorageSelector<T, D>{
-        static constexpr EStorageType etype = EStorageType::Dynamic;
-        using type = Eigen::Matrix<T, Eigen::Dynamic, 1>;
-    };
 
 
     /**
@@ -63,13 +28,17 @@ namespace controlpp{
     template<class T, auto Storage>
     class NewPolynom{
         public:
-
-            using vector_type = StorageSelector<T, Storage>::type;
+            using value_type = T;
+            using vector_type = controlpp::Vector<T, Storage>;
+            using size_type = std::size_t;
+            using iterator = T*;
+            using const_iterator = const T*;
+            using reverse_iterator = std::reverse_iterator<iterator>;
+            using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
         private:
 
             vector_type vector_;
-
         public:
 
             NewPolynom(){
@@ -86,8 +55,20 @@ namespace controlpp{
                 this->assign(data, size);
             }
 
+            template<std::ranges::input_range R>
+            requires(!std::is_array_v<std::remove_cvref_t<R>>)
+            NewPolynom(R&& range){this->assign(range);}
+
+            template<std::size_t Count>
+            NewPolynom(const T (&values)[Count]){this->assign(values);}
+
+            template<class U, int Rows, int Cols>
+            requires(Rows == 1 || Cols == 1)
+            NewPolynom(const Eigen::Matrix<U, Rows, Cols>& values){this->assign(values);};
+
+
             template<std::convertible_to<T> U>
-            NewPolynom& operator=(std::initializer_list<U>& ilist){
+            NewPolynom& operator=(const std::initializer_list<U>& ilist){
                 this->assign(ilist);
                 return *this;
             }
@@ -121,21 +102,31 @@ namespace controlpp{
                 }
             }
 
+            template<std::ranges::input_range R>
+            requires(!std::is_array_v<std::remove_cvref_t<R>>)
+            void assign_range(R&& range){this->assign(range.begin(), range.end());}
+
+            template<std::size_t Count>
+            void assign(const T (&values)[Count]){this->assign(values, Count);}
+
+            template<class U, int Rows, int Cols>
+            requires(Rows == 1 || Cols == 1)
+            void assign(const Eigen::Matrix<U, Rows, Cols>& values){this->assign(values.data(), values.size());}
+
             std::size_t size() const { return this->vector_.size(); }
 
             std::size_t capacity() const { 
-                if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Static){
-                    return vector_type::MaxRowsAtCompileTime;
-                }else if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Bounded){
-                    return vector_type::MaxRowsAtCompileTime;
+                if constexpr (StorageTraits<Storage>::type == EStorageType::Static){
+                    return StorageTraits<Storage>::capacity;
+                }else if constexpr (StorageTraits<Storage>::type == EStorageType::Bounded){
+                    return StorageTraits<Storage>::capacity;
                 }else { // dynamic 
                     return this->size(); // eigen allocates exact sizes for dynamic vectors - change this once a propper dynamic capacity has been implemented
-                }
-                
+                }   
             }
 
             void resize(std::size_t n){
-                if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Static){
+                if constexpr (StorageTraits<Storage>::type == EStorageType::Static){
                     if(this->size() < n){
                         throw std::invalid_argument("Controlpp: Cannot resize static storage");
                     }
@@ -143,7 +134,7 @@ namespace controlpp{
                     for(std::size_t i = n; i < this->size(); ++i){
                         this->at(i) = 0;
                     }
-                }else if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Bounded){
+                }else if constexpr (StorageTraits<Storage>::type == EStorageType::Bounded){
                     if(n > this->capacity()){
                         throw std::invalid_argument("Controlpp: Cannot resize bounded storage past its capacity");
                     }
@@ -156,13 +147,13 @@ namespace controlpp{
             T& operator[] (std::size_t n) {return this->vector_[n];}
             const T& operator[] (std::size_t n) const {return this->vector_[n];}
 
-            T& at(std::size_t n) {return this->vector_[n];}
-            const T& at(std::size_t n) const {return this->vector_[n];}
+            inline T& at(std::size_t n) {return this->vector_[n];}
+            inline const T& at(std::size_t n) const {return this->vector_[n];}
 
             void set_zero(){
-                if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Static){
+                if constexpr (StorageTraits<Storage>::type == EStorageType::Static){
                     this->vector_.setZero();    
-                }else if constexpr (StorageSelector<T, Storage>::etype == EStorageType::Bounded){
+                }else if constexpr (StorageTraits<Storage>::type == EStorageType::Bounded){
                     this->resize(1);
                     this->vector_.setZero();
                 }else { // dynamic 
@@ -176,11 +167,22 @@ namespace controlpp{
 
             T* begin() {return this->vector_.data();}
             const T* begin() const {return this->vector_.data();}
-            const T* cbegin() const {return this->vector_.date();}
+            const T* cbegin() const {return this->vector_.data();}
 
             T* end() {return this->begin() + this->size();}
             const T* end() const {return this->begin() + this->size();}
             const T* cend() const {return this->begin() + this->size();}
+
+            reverse_iterator rbegin() noexcept{return reverse_iterator(end());}
+            const_reverse_iterator rbegin() const noexcept{return const_reverse_iterator(end());}
+            const_reverse_iterator crbegin() const noexcept{return const_reverse_iterator(cend());}
+
+            reverse_iterator rend() noexcept{return reverse_iterator(begin());}
+            const_reverse_iterator rend() const noexcept{return const_reverse_iterator(begin());}
+            const_reverse_iterator crend() const noexcept{return const_reverse_iterator(cbegin());}
+
+            T* data() {return this->vector_.data();}
+            const T* data() const {return this->vector_.data();}
 
             std::size_t order() const {
                 // search first non null element.
@@ -210,6 +212,25 @@ namespace controlpp{
                         elem = T(0);
                     }
                 }
+
+                if constexpr (StorageTraits<Storage>::type != EStorageType::Static){
+                    this->resize(this->order() + 1);
+                }
+            }
+
+            template<class U>
+            auto eval(const U& x) const -> decltype(T{} * x + T{}){
+                using ResultType = decltype(T{} * x + T{});
+                ResultType result{};
+                for(auto itr = this->crbegin(); itr != this->crend(); ++itr){
+                    result = result * x + *itr;
+                }
+                return result;
+            }
+
+            template<class U>
+            auto operator()(const U& x) const -> decltype(this->eval(x)){
+                return this->eval(x);
             }
 
     };
