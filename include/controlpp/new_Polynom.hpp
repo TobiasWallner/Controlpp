@@ -233,6 +233,41 @@ namespace controlpp{
                 return this->eval(x);
             }
 
+            T eval(const T& x){
+                T result{};
+                for(auto itr = this->crbegin(); itr != this->crend(); ++itr){
+                    result = result * x + *itr;
+                }
+                return result;
+            }
+
+            T operator()(const T& x) const {
+                return this->eval(x);
+            }
+
     };
+
+    // These supported specializations are explicitly instantiated by the
+    // library. Keep other coefficient types and storage sizes header-defined.
+#define CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, N) \
+    extern template class NewPolynom<T, N>; \
+    extern template class NewPolynom<T, Static{N}>
+
+#define CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(T) \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 1); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 2); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 3); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 4); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 5); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 6); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 7); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 8); \
+    CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION(T, 9)
+
+    CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(float);
+    CONTROLPP_EXTERN_NEW_POLYNOM_SIZES(double);
+
+#undef CONTROLPP_EXTERN_NEW_POLYNOM_SIZES
+#undef CONTROLPP_EXTERN_NEW_POLYNOM_INSTANTIATION
 
 } // namespace name
