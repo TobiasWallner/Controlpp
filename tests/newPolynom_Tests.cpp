@@ -104,6 +104,74 @@ TEST(NewPolynom, eval_empty_polynomial)
     EXPECT_DOUBLE_EQ(p.eval(2.0), 0.0);
 }
 
+TEST(NewPolynom, mutable_view_refers_to_polynomial_storage)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial{1.0, 2.0, 3.0};
+    auto view = polynomial.view();
+
+    EXPECT_EQ(view.data(), polynomial.data());
+    EXPECT_EQ(view.size(), polynomial.size());
+    EXPECT_DOUBLE_EQ(view.eval(2.0), 17.0);
+
+    view[1] = 5.0;
+    EXPECT_DOUBLE_EQ(polynomial[1], 5.0);
+    view.vector()[2] = 7.0;
+    EXPECT_DOUBLE_EQ(polynomial[2], 7.0);
+}
+
+TEST(NewPolynom, const_view_is_read_only_and_can_view_mutable_view)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> polynomial{1.0, 2.0, 3.0};
+    NewPolynomView<double> mutable_view = polynomial.view();
+    ConstNewPolynomView<double> const_view = mutable_view;
+
+    EXPECT_EQ(const_view.data(), polynomial.data());
+    EXPECT_EQ(const_view.size(), polynomial.size());
+    EXPECT_DOUBLE_EQ(const_view.eval(2.0), 17.0);
+    EXPECT_EQ(const_view.order(), 2U);
+}
+
+TEST(NewPolynom, const_polynomial_produces_const_view)
+{
+    using namespace controlpp;
+
+    const NewPolynom<double, Dynamic> polynomial{2.0, 3.0};
+    const auto view = polynomial.view();
+
+    static_assert(std::same_as<
+        std::remove_cvref_t<decltype(view)>,
+        ConstNewPolynomView<double>>);
+    EXPECT_EQ(view.data(), polynomial.data());
+    EXPECT_DOUBLE_EQ(view(2.0), 8.0);
+}
+
+TEST(NewPolynom, views_are_implicitly_constructible_from_polynomial_lvalues)
+{
+    using namespace controlpp;
+
+    using Polynomial = NewPolynom<double, Dynamic>;
+    static_assert(std::is_convertible_v<Polynomial&, NewPolynomView<double>>);
+    static_assert(std::is_convertible_v<
+        const Polynomial&, ConstNewPolynomView<double>>);
+    static_assert(!std::is_constructible_v<
+        NewPolynomView<double>, Polynomial&&>);
+    static_assert(!std::is_constructible_v<
+        ConstNewPolynomView<double>, Polynomial&&>);
+
+    Polynomial polynomial{1.0, 2.0, 3.0};
+    NewPolynomView<double> mutable_view = polynomial;
+    ConstNewPolynomView<double> const_view = polynomial;
+
+    EXPECT_EQ(mutable_view.data(), polynomial.data());
+    EXPECT_EQ(const_view.data(), polynomial.data());
+    mutable_view[0] = 4.0;
+    EXPECT_DOUBLE_EQ(polynomial[0], 4.0);
+}
+
 TEST(NewPolynom, Static_addition){
     using namespace controlpp;
 
@@ -270,5 +338,73 @@ TEST(NewPolynom, dynamic_addition_reuses_rvalue_both_operand)
     ASSERT_EQ(result.size(), 3U);
     EXPECT_DOUBLE_EQ(result[0], 4.0);
     EXPECT_DOUBLE_EQ(result[1], 6.0);
+    EXPECT_DOUBLE_EQ(result[2], 5.0);
+}
+
+TEST(NewPolynom, static_subtraction_instantiates_general_overload)
+{
+    using namespace controlpp;
+
+    const NewPolynom<double, 3> lhs{7.0, 5.0, 3.0};
+    const NewPolynom<double, 2> rhs{2.0, 1.0};
+    const auto result = lhs - rhs;
+
+    static_assert(std::same_as<
+        std::remove_cvref_t<decltype(result)>,
+        NewPolynom<double, std::size_t{3}>>);
+    ASSERT_EQ(result.size(), 3U);
+    EXPECT_DOUBLE_EQ(result[0], 5.0);
+    EXPECT_DOUBLE_EQ(result[1], 4.0);
+    EXPECT_DOUBLE_EQ(result[2], 3.0);
+}
+
+TEST(NewPolynom, dynamic_rvalue_left_subtraction_with_fixed_polynomial)
+{
+    using namespace controlpp;
+
+    const NewPolynom<double, 3> rhs{2.0, 1.0, 4.0};
+    const auto result =
+        NewPolynom<double, Dynamic>{7.0, 5.0, 9.0} - rhs;
+
+    static_assert(std::same_as<
+        std::remove_cvref_t<decltype(result)>,
+        NewPolynom<double, Dynamic>>);
+    ASSERT_EQ(result.size(), 3U);
+    EXPECT_DOUBLE_EQ(result[0], 5.0);
+    EXPECT_DOUBLE_EQ(result[1], 4.0);
+    EXPECT_DOUBLE_EQ(result[2], 5.0);
+}
+
+TEST(NewPolynom, fixed_polynomial_subtraction_with_dynamic_rvalue)
+{
+    using namespace controlpp;
+
+    const NewPolynom<double, 3> lhs{7.0, 5.0, 9.0};
+    const auto result =
+        lhs - NewPolynom<double, Dynamic>{2.0, 1.0, 4.0};
+
+    static_assert(std::same_as<
+        std::remove_cvref_t<decltype(result)>,
+        NewPolynom<double, Dynamic>>);
+    ASSERT_EQ(result.size(), 3U);
+    EXPECT_DOUBLE_EQ(result[0], 5.0);
+    EXPECT_DOUBLE_EQ(result[1], 4.0);
+    EXPECT_DOUBLE_EQ(result[2], 5.0);
+}
+
+TEST(NewPolynom, two_dynamic_rvalue_subtraction_instantiates)
+{
+    using namespace controlpp;
+
+    const auto result =
+        NewPolynom<double, Dynamic>{7.0, 5.0, 9.0} -
+        NewPolynom<double, Dynamic>{2.0, 1.0, 4.0};
+
+    static_assert(std::same_as<
+        std::remove_cvref_t<decltype(result)>,
+        NewPolynom<double, Dynamic>>);
+    ASSERT_EQ(result.size(), 3U);
+    EXPECT_DOUBLE_EQ(result[0], 5.0);
+    EXPECT_DOUBLE_EQ(result[1], 4.0);
     EXPECT_DOUBLE_EQ(result[2], 5.0);
 }

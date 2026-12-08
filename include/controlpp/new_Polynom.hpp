@@ -1,9 +1,12 @@
 #pragma once
 
 #include <concepts>
+#include <cstddef>
 #include <exception>
 #include <initializer_list>
-#include <utility>
+#include <iterator>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include <Eigen/Dense>
@@ -12,6 +15,181 @@
 #include <controlpp/Vector.hpp>
 
 namespace controlpp{
+
+    template<class T=double, auto Storage=controlpp::Dynamic>
+    class NewPolynom;
+
+    // Non-owning views are invalidated when the polynomial reallocates or is destroyed.
+    template<class T, bool IsConst>
+    class BasicNewPolynomView
+    {
+    public:
+        using value_type = T;
+        using size_type = std::size_t;
+        using pointer = std::conditional_t<IsConst, const T*, T*>;
+        using reference = std::conditional_t<IsConst, const T&, T&>;
+        using iterator = pointer;
+        using const_iterator = const T*;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+        using vector_type = Eigen::Matrix<T, Eigen::Dynamic, 1>;
+        using map_type = std::conditional_t<
+            IsConst,
+            Eigen::Map<const vector_type>,
+            Eigen::Map<vector_type>>;
+
+    private:
+        pointer data_ = nullptr;
+        size_type size_ = 0;
+
+    public:
+        BasicNewPolynomView() = default;
+
+        BasicNewPolynomView(pointer data, size_type size) noexcept
+            : data_(data)
+            , size_(size)
+        {
+        }
+
+        template<auto Storage>
+        requires(!IsConst)
+        BasicNewPolynomView(NewPolynom<T, Storage>& polynomial) noexcept;
+
+        template<auto Storage>
+        requires(IsConst)
+        BasicNewPolynomView(const NewPolynom<T, Storage>& polynomial) noexcept;
+
+        template<auto Storage>
+        requires(IsConst)
+        BasicNewPolynomView(NewPolynom<T, Storage>&&) = delete;
+
+        template<auto Storage>
+        requires(IsConst)
+        BasicNewPolynomView(const NewPolynom<T, Storage>&&) = delete;
+
+        template<bool OtherConst>
+        requires(IsConst && !OtherConst)
+        BasicNewPolynomView(
+            const BasicNewPolynomView<T, OtherConst>& other) noexcept
+            : data_(other.data())
+            , size_(other.size())
+        {
+        }
+
+        size_type size() const noexcept
+        {
+            return size_;
+        }
+
+        bool empty() const noexcept
+        {
+            return size_ == 0;
+        }
+
+        pointer data() const noexcept
+        {
+            return data_;
+        }
+
+        reference operator[](size_type index) const noexcept
+        {
+            return data_[index];
+        }
+
+        reference at(size_type index) const
+        {
+            if (index >= size_)
+            {
+                throw std::out_of_range(
+                    "Controlpp: Polynomial view index out of range");
+            }
+            return data_[index];
+        }
+
+        iterator begin() const noexcept
+        {
+            return data_;
+        }
+
+        iterator end() const noexcept
+        {
+            return size_ == 0 ? data_ : data_ + size_;
+        }
+
+        const_iterator cbegin() const noexcept
+        {
+            return data_;
+        }
+
+        const_iterator cend() const noexcept
+        {
+            return size_ == 0 ? data_ : data_ + size_;
+        }
+
+        reverse_iterator rbegin() const noexcept
+        {
+            return reverse_iterator(end());
+        }
+
+        reverse_iterator rend() const noexcept
+        {
+            return reverse_iterator(begin());
+        }
+
+        const_reverse_iterator crbegin() const noexcept
+        {
+            return const_reverse_iterator(cend());
+        }
+
+        const_reverse_iterator crend() const noexcept
+        {
+            return const_reverse_iterator(cbegin());
+        }
+
+        map_type vector() const
+        {
+            return map_type(data_, static_cast<Eigen::Index>(size_));
+        }
+
+        size_type order() const noexcept
+        {
+            if (size_ == 0)
+            {
+                return 0;
+            }
+
+            size_type index = size_ - 1;
+            while (index > 0 && data_[index] == T{})
+            {
+                --index;
+            }
+            return index;
+        }
+
+        template<class U>
+        auto eval(const U& x) const -> decltype(T{} * x + T{})
+        {
+            using result_type = decltype(T{} * x + T{});
+            result_type result{};
+            for (size_type i = size_; i > 0; --i)
+            {
+                result = result * x + data_[i - 1];
+            }
+            return result;
+        }
+
+        template<class U>
+        auto operator()(const U& x) const -> decltype(this->eval(x))
+        {
+            return eval(x);
+        }
+    };
+
+    template<class T>
+    using NewPolynomView = BasicNewPolynomView<T, false>;
+
+    template<class T>
+    using ConstNewPolynomView = BasicNewPolynomView<T, true>;
 
 
     /**
@@ -167,6 +345,16 @@ namespace controlpp{
             vector_type& vector() {return this->vector_;}
             const vector_type& vector() const {return this->vector_;}
 
+            NewPolynomView<T> view() noexcept
+            {
+                return NewPolynomView<T>(data(), size());
+            }
+
+            ConstNewPolynomView<T> view() const noexcept
+            {
+                return ConstNewPolynomView<T>(data(), size());
+            }
+
             T* begin() {return this->vector_.data();}
             const T* begin() const {return this->vector_.data();}
             const T* cbegin() const {return this->vector_.data();}
@@ -255,6 +443,28 @@ namespace controlpp{
 
     };
 
+    template<class T, bool IsConst>
+    template<auto Storage>
+    requires(!IsConst)
+    BasicNewPolynomView<T, IsConst>::BasicNewPolynomView(
+        NewPolynom<T, Storage>& polynomial) noexcept
+        : data_(polynomial.data())
+        , size_(polynomial.size())
+    {
+    }
+
+    template<class T, bool IsConst>
+    template<auto Storage>
+    requires(IsConst)
+    BasicNewPolynomView<T, IsConst>::BasicNewPolynomView(
+        const NewPolynom<T, Storage>& polynomial) noexcept
+        : data_(polynomial.data())
+        , size_(polynomial.size())
+    {
+    }
+
+
+
     // Operator +
     // -----------------------------------------------------------------------------------------------------
 
@@ -306,7 +516,7 @@ namespace controlpp{
     }
 
     template<class T1, class T2, auto S2>
-    auto operator-(NewPolynom<T1, Dynamic>&& p1, const NewPolynom<T2, S2>& p2)
+    auto operator+(NewPolynom<T1, Dynamic>&& p1, const NewPolynom<T2, S2>& p2)
         -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), Dynamic>
     {
         const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
@@ -321,7 +531,7 @@ namespace controlpp{
     }
 
     template<class T1, class T2, auto S1>
-    auto operator-(const NewPolynom<T1, S1>& p1, NewPolynom<T2, Dynamic>&& p2)
+    auto operator+(const NewPolynom<T1, S1>& p1, NewPolynom<T2, Dynamic>&& p2)
         -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), Dynamic>
     {
         const std::size_t result_size = (p1.size() > p2.size()) ? p1.size() : p2.size();
@@ -436,5 +646,54 @@ namespace controlpp{
 
     // Formating
     // ---------------------------------------------------------------------------------------
+    template<class T>
+    void print(std::ostream& stream, const ConstNewPolynomView<T>& p, std::string_view var = "x"){
+        bool first = true;
+        for(std::size_t i = 0; i < p.size(); ++i){
+            if(p[i] == 0){
+                continue;
+            }
+            
+            if(p[i] < 0){
+                if(first == true){
+                    stream << "-";
+                }else{
+                    stream << " - ";
+                }
+            }else if (first == false){
+                stream << " + ";
+            }
+
+            stream << std::abs(p[i]);
+            
+            if(i >= 1){
+                stream << var;
+            }
+
+            if(i >= 2){
+                stream << "^" << i;
+            }
+
+            first = false;
+        }
+    }
+
+    template<class T>
+    std::ostream& operator<< (std::ostream& stream, const ConstNewPolynomView<T>& p){
+        print(stream, p);
+        return stream;
+    }
+
+
+    template<class T, auto Storage>
+    void print(std::ostream& stream, const NewPolynom<T, Storage>& p, std::string_view var = "x"){
+        print(stream, p.view(), var);
+    }
+
+    template<class T, auto Storage>
+    std::ostream& operator<<(std::ostream& stream, const NewPolynom<T, Storage>& p){
+        print(stream, p.view());
+        return stream;
+    }
 
 } // namespace name

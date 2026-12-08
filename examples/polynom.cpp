@@ -4,33 +4,12 @@
 
 int main(){
 
-    using namespace controlpp;
+    controlpp::NewPolynom p{1, 2, 3, 4};
+    std::cout << p << std::endl;
 
-    {
-        NewPolynom<double, 4> p;
-        std::cout << "NewPolynom<double, 4>" << std::endl;
-        std::cout << "p.size(): " << p.size() << std::endl;
-        std::cout << "p.capacity(): " << p.capacity() << std::endl;
-    }
+    std::cout << controlpp::NewPolynom{-1, 2, -3, 4} << std::endl;
+    std::cout << controlpp::NewPolynom{0, 2, -3, 4} << std::endl;
+    std::cout << controlpp::NewPolynom{1, -2, 3, -4} << std::endl;
+    std::cout << controlpp::NewPolynom{0, -2, 3, -4} << std::endl;
 
-    {
-        NewPolynom<double, 4> p;
-        std::cout << "NewPolynom<double, 4>" << std::endl;
-        std::cout << "p.size(): " << p.size() << std::endl;
-        std::cout << "p.capacity(): " << p.capacity() << std::endl;
-    }
-
-    {
-        NewPolynom<double, Bounded{4}> p;
-        std::cout << "NewPolynom<double, Bounded{4}>" << std::endl;
-        std::cout << "p.size(): " << p.size() << std::endl;
-        std::cout << "p.capacity(): " << p.capacity() << std::endl;
-    }
-
-    {
-        NewPolynom<double, Dynamic> p;
-        std::cout << "NewPolynom<double, Dynamic>" << std::endl;
-        std::cout << "p.size(): " << p.size() << std::endl;
-        std::cout << "p.capacity(): " << p.capacity() << std::endl;
-    }
 }
