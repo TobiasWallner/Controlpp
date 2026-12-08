@@ -87,6 +87,62 @@ TEST(StorageBuffer, dynamic_storage)
     EXPECT_GE(storage.capacity(), 20U);
 }
 
+TEST(StorageBuffer, dynamic_small_buffer_transitions)
+{
+    using namespace controlpp;
+
+    StorageBuffer<int, Dynamic> storage;
+    constexpr std::size_t inline_capacity =
+        StorageBuffer<int, Dynamic>::InlineCapacity;
+
+    EXPECT_EQ(storage.capacity(), inline_capacity);
+    EXPECT_FALSE(storage.using_heap());
+
+    storage.resize(inline_capacity);
+    for (std::size_t i = 0; i < inline_capacity; ++i)
+    {
+        storage[i] = static_cast<int>(i + 1);
+    }
+
+    EXPECT_FALSE(storage.using_heap());
+    EXPECT_EQ(storage.capacity(), inline_capacity);
+
+    storage.resize(inline_capacity + 1);
+    EXPECT_TRUE(storage.using_heap());
+    EXPECT_GT(storage.capacity(), inline_capacity);
+    EXPECT_EQ(storage[0], 1);
+    EXPECT_EQ(storage[inline_capacity - 1],
+              static_cast<int>(inline_capacity));
+    EXPECT_EQ(storage[inline_capacity], 0);
+
+    storage.resize(4);
+    storage.shrink_to_fit();
+
+    EXPECT_FALSE(storage.using_heap());
+    EXPECT_EQ(storage.capacity(), inline_capacity);
+    EXPECT_EQ(storage.size(), 4U);
+    EXPECT_EQ(storage[0], 1);
+    EXPECT_EQ(storage[3], 4);
+}
+
+TEST(StorageBuffer, dynamic_small_buffer_heap_shrink_stays_on_heap_when_large)
+{
+    using namespace controlpp;
+
+    StorageBuffer<int, Dynamic> storage;
+    const std::size_t inline_capacity =
+        StorageBuffer<int, Dynamic>::InlineCapacity;
+
+    storage.resize(inline_capacity + 4);
+    storage[inline_capacity + 3] = 77;
+    storage.shrink_to_fit();
+
+    EXPECT_TRUE(storage.using_heap());
+    EXPECT_EQ(storage.size(), inline_capacity + 4);
+    EXPECT_EQ(storage[inline_capacity + 3], 77);
+    EXPECT_GE(storage.capacity(), storage.size());
+}
+
 TEST(Vector, eigen_maps_and_expression_assignment)
 {
     using namespace controlpp;

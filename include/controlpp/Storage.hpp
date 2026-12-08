@@ -515,20 +515,32 @@ public:
 };
 
 /**
- * @brief Dynamically allocated contiguous storage backed by std::vector.
+ * @brief Dynamic storage with a 16-element small-buffer optimization.
  *
- * Capacity is retained when the buffer is cleared and can be controlled with
- * reserve() and shrink_to_fit().
+ * The buffer starts in inline storage. On the first request exceeding 16
+ * elements, it moves to heap storage and uses that allocation until
+ * shrink_to_fit() is called. If the active size then fits inline, shrink_to_fit
+ * moves the values back to the inline buffer and releases the heap allocation.
  */
 template<class T, Dynamic_t Storage>
 class StorageBuffer<T, Storage>
 {
+public:
+    /// @brief Number of elements kept inline before heap allocation is needed.
+    static constexpr std::size_t InlineCapacity = 16;
+
 private:
-    std::vector<T> data_;
+    std::array<T, InlineCapacity> inline_data_{};
+    std::vector<T> heap_data_;
+    std::size_t size_ = 0;
+    bool using_heap_ = false;
 
 public:
-    /// @brief Constructs an empty buffer.
-    StorageBuffer() = default;
+    /// @brief Constructs an empty buffer using inline storage.
+    StorageBuffer()
+    {
+        inline_data_.fill(T{});
+    }
 
     /// @brief Constructs a buffer with count zero-initialized elements.
     explicit StorageBuffer(std::size_t count)
@@ -539,67 +551,161 @@ public:
     /// @brief Returns the number of active elements.
     std::size_t size() const noexcept
     {
-        return data_.size();
+        return size_;
     }
 
-    /// @brief Returns the currently allocated element capacity.
+    /// @brief Returns active storage capacity (16 inline or heap capacity).
     std::size_t capacity() const noexcept
     {
-        return data_.capacity();
+        return using_heap_ ? heap_data_.capacity() : InlineCapacity;
     }
 
-    /// @brief Changes the active size and zero-initializes newly added items.
+    /// @brief Returns whether this buffer currently uses its heap allocation.
+    bool using_heap() const noexcept
+    {
+        return using_heap_;
+    }
+
+    /// @brief Changes size and zero-initializes newly added elements.
     void resize(std::size_t count)
     {
-        data_.resize(count, T{});
+        if (count > capacity())
+        {
+            reserve(count);
+        }
+
+        if (using_heap_)
+        {
+            heap_data_.resize(count, T{});
+        }
+        else
+        {
+            for (std::size_t i = size_; i < count; ++i)
+            {
+                inline_data_[i] = T{};
+            }
+            for (std::size_t i = count; i < size_; ++i)
+            {
+                inline_data_[i] = T{};
+            }
+        }
+        size_ = count;
     }
 
-    /// @brief Changes the active size and fills newly added items with value.
+    /// @brief Changes size and fills newly added elements with value.
     void resize(std::size_t count, const T& value)
     {
-        data_.resize(count, value);
+        if (count > capacity())
+        {
+            reserve(count);
+        }
+
+        if (using_heap_)
+        {
+            heap_data_.resize(count, value);
+        }
+        else
+        {
+            for (std::size_t i = size_; i < count; ++i)
+            {
+                inline_data_[i] = value;
+            }
+            for (std::size_t i = count; i < size_; ++i)
+            {
+                inline_data_[i] = T{};
+            }
+        }
+        size_ = count;
     }
 
-    /// @brief Ensures capacity is at least count without changing size.
+    /// @brief Ensures capacity without changing size; spills to heap if needed.
     void reserve(std::size_t count)
     {
-        data_.reserve(count);
+        if (count <= capacity())
+        {
+            return;
+        }
+
+        if (!using_heap_)
+        {
+            std::vector<T> replacement;
+            replacement.reserve(count);
+            replacement.insert(
+                replacement.end(), inline_data_.begin(),
+                inline_data_.begin() + static_cast<std::ptrdiff_t>(size_));
+            heap_data_.swap(replacement);
+            using_heap_ = true;
+        }
+        else
+        {
+            heap_data_.reserve(count);
+        }
     }
 
-    /// @brief Removes all active elements but retains allocated capacity.
+    /// @brief Removes active elements but retains current storage allocation.
     void clear() noexcept
     {
-        data_.clear();
+        if (using_heap_)
+        {
+            heap_data_.clear();
+        }
+        else
+        {
+            for (std::size_t i = 0; i < size_; ++i)
+            {
+                inline_data_[i] = T{};
+            }
+        }
+        size_ = 0;
     }
 
-    /// @brief Requests that excess allocated capacity be released.
+    /// @brief Releases heap storage or returns to inline storage when it fits.
     void shrink_to_fit()
     {
-        data_.shrink_to_fit();
+        if (!using_heap_)
+        {
+            return;
+        }
+
+        if (size_ <= InlineCapacity)
+        {
+            for (std::size_t i = 0; i < size_; ++i)
+            {
+                inline_data_[i] = std::move(heap_data_[i]);
+            }
+
+            std::vector<T> empty;
+            heap_data_.swap(empty);
+            using_heap_ = false;
+        }
+        else
+        {
+            heap_data_.shrink_to_fit();
+        }
     }
 
-    /// @brief Returns a pointer to the first active element, or nullptr if empty.
+    /// @brief Returns a pointer to the first element in the active storage.
     T* data() noexcept
     {
-        return data_.data();
+        return using_heap_ ? heap_data_.data() : inline_data_.data();
     }
 
-    /// @brief Returns a const pointer to the first element, or nullptr if empty.
+    /// @brief Returns a const pointer to the active storage.
     const T* data() const noexcept
     {
-        return data_.data();
+        return using_heap_ ? heap_data_.data() : inline_data_.data();
     }
 
     /// @brief Returns an element by index without bounds checking.
     T& operator[](std::size_t index) noexcept
     {
-        return data_[index];
+        return data()[index];
     }
 
     /// @brief Returns a const element by index without bounds checking.
     const T& operator[](std::size_t index) const noexcept
     {
-        return data_[index];
+        return data()[index];
     }
 };
 
