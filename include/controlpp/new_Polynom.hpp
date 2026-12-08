@@ -757,7 +757,7 @@ namespace controlpp{
         std::size_t consumed = 0;
         std::size_t pos = 0;
         bool first_term = true;
-        PolynomialTerm term;
+        clearPolynomialTerm term;
         while(parse_polynomial_term(str, var, pos, first_term, term))
         {
             if(term.power == std::numeric_limits<std::size_t>::max())
