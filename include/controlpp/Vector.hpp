@@ -286,18 +286,12 @@ public:
     }
 
     /// @brief Changes the active coefficient count; new values are zeroed.
-    void resize(size_type count)
-    {
-        if constexpr (storage_type == EStorageType::Static)
-        {
-            if (count != capacity())
-            {
-                throw StorageOverflow(
-                    "Controlpp: Static vector size cannot be changed");
+    void resize(size_type count){
+        if constexpr (storage_type == EStorageType::Static){
+            if (count != capacity()){
+                throw StorageOverflow("Controlpp: Static vector size cannot be changed");
             }
-        }
-        else
-        {
+        }else{
             buffer_.resize(count);
             size_ = count;
         }

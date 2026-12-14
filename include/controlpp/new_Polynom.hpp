@@ -251,6 +251,7 @@ namespace controlpp{
             NewPolynom(const Eigen::Matrix<U, Rows, Cols>& values){this->assign(values);};
 
 
+
             template<std::convertible_to<T> U>
             NewPolynom& operator=(const std::initializer_list<U>& ilist){
                 this->assign(ilist);
@@ -309,23 +310,37 @@ namespace controlpp{
                 }   
             }
 
+            /**
+             * @brief resizes the polynomial
+             * 
+             * For Dynamic Polynoms
+             * --------------------
+             * 
+             * - If the new size is larger than the existing size may allocate storate.
+             * - If the new size is smaller, resuses existing storage buffers. 
+             *   Use `shrink_to_fit()` to use a smaller buffer instead.
+             * - May invalidate iterators on growing sizes.
+             */
             void resize(std::size_t n){
                 if constexpr (StorageTraits<Storage>::type == EStorageType::Static){
-                    if(this->size() < n){
-                        throw std::invalid_argument("Controlpp: Cannot resize static storage");
+                    if(n > this->capacity()){
+                        throw std::length_error("Cannot resize stataic polynom past its size");
                     }
-                    // zero remaining elements
-                    for(std::size_t i = n; i < this->size(); ++i){
-                        this->at(i) = 0;
+                    for(std::size_t i = n; i < this->capacity(); ++i){
+                        this->at(i) = T{};
                     }
                 }else if constexpr (StorageTraits<Storage>::type == EStorageType::Bounded){
                     if(n > this->capacity()){
-                        throw std::invalid_argument("Controlpp: Cannot resize bounded storage past its capacity");
+                        throw std::length_error("Cannot resize bounded polynom past its capacity");
                     }
                     this->vector_.resize(n);
                 }else { // dynamic 
-                    this->vector_.resize(n);
-                }
+                    return this->vector_.resize(n);
+                }  
+            }
+
+            void reserve(std::size_t n){
+                return this->vector_.reserve(n);
             }
 
             T& operator[] (std::size_t n) {return this->vector_[n];}
@@ -700,106 +715,159 @@ namespace controlpp{
         return stream;
     }
 
-
     // parsing
-    // --------------------------------------------------------------------------------------------------------
+    // --------------------------------------------------------------------------
 
-    /**
-     * Returns the highest order found in the parsed prefix, or zero when no
-     * polynomial term can be parsed. An empty variable also returns zero.
-     */
-    std::size_t polynom_order(std::string_view str, std::string_view var="x");
-
-
-    bool is_space(char character) noexcept;
-
-    void skip_polynomial_spaces(std::string_view str, std::size_t& pos) noexcept;
-
-    bool parse_polynomial_number(
-            std::string_view str,
-            std::size_t pos,
-            long double& value,
-            std::size_t& end) noexcept;
-
-    struct PolynomialTerm
-    {
-        long double coefficient = 0.0L;
-        std::size_t power = 0;
-        std::size_t end = 0;
+    template<class T = double>
+    struct PolynomTerm{
+        T param;
+        std::size_t exponent;
     };
 
-    bool parse_polynomial_term(
-            std::string_view str,
-            std::string_view var,
-            std::size_t pos,
-            bool first_term,
-            PolynomialTerm& term);
+    template<std::integral T>
+    requires (!std::same_as<T, bool>)
+    std::size_t parse(T& out, std::string_view str, std::size_t pos){
+        if (pos >= str.size()){
+            return 0;
+        }
 
+        T value{};
+        const char* first = str.data() + pos;
+        const char* last = str.data() + str.size();
 
-    /**
-     * Parses a polynomial prefix into p and returns the number of consumed
-     * characters. Returns zero for invalid input, an empty variable, or when
-     * the output storage cannot hold the parsed order. On a zero return p is
-     * left unchanged. Trailing text that does not begin another signed term
-     * ends the successfully parsed prefix.
-     *
-     * Storage allocation failures may still propagate from the polynomial's
-     * resize operation.
-     */
+        const auto result = std::from_chars(first, last, value, 10);
+        if (result.ec != std::errc{} || result.ptr == first){
+            return 0;
+        }
+
+        out = value;
+        return static_cast<std::size_t>(result.ptr - str.data());
+    }
+
+    template<std::floating_point T>
+    std::size_t parse(T& out, std::string_view str, std::size_t pos){
+        if (pos >= str.size()){
+            return 0;
+        }
+
+        T value{};
+        const char* first = str.data() + pos;
+        const char* last = str.data() + str.size();
+
+        const auto result = std::from_chars(first, last, value, std::chars_format::general);
+        if (result.ec != std::errc{} || result.ptr == first){
+            return 0;
+        }
+
+        out = value;
+        return static_cast<std::size_t>(result.ptr - str.data());
+    }
+
+    template<class T>
+    std::size_t parse_polynom_term(PolynomTerm<T>& out, std::string_view str, std::size_t pos = 0, std::string_view var = "x"){
+        out.param = T(0);
+        out.exponent = T(0);
+        std::size_t ipos = pos;
+
+        // skip spaces
+        ipos = str.find_first_not_of(" \t", ipos);
+        if(ipos == str.npos){
+            return 0;
+        }
+
+        bool positive = true;
+        // parse optional sign
+        if(str[ipos] == '-'){
+            positive = true;
+            ++ipos;
+            if(ipos > str.size()){
+                return 0;
+            }
+        }
+
+        // skip spaces
+        ipos = str.find_first_not_of(" \t", ipos);
+        if(ipos == str.npos){
+            return 0;
+        }
+
+        // try parsing the parameter
+        T param{};
+        const std::size_t pos_n = parse<T>(param, str, ipos);
+        if(pos_n == 0){
+            out.param = positive ? 1 : (-1);
+        }else{
+            out.param = positive ? param : (-param);
+            ipos = pos_n;
+
+            // skip optional whitespaces and multiplication *
+            ipos = str.find_first_not_of(" \t", ipos);
+            if(ipos == str.npos){
+                return ipos;
+            }   
+
+            if(str[ipos] == '*'){
+                ++ipos;
+                if(ipos > str.size()){
+                    --ipos;
+                    return ipos;
+                }
+            }
+        }
+
+        // skip optional whitespaces
+        ipos = str.find_first_not_of(" \t", ipos);
+        if(ipos == str.npos){
+            return 0;
+        }
+
+        // next should be the variable
+        if(str.substr(ipos, var.size()) != var){
+            out.exponent = 0;
+            return ipos;
+        }
+
+        // there is at least an order 1 exponent
+        out.exponent = 1;
+        ipos += var.size(); 
+
+        // skip optional whitespaces
+        ipos = str.find_first_not_of(" \t", ipos);
+        if(ipos == str.npos){
+            return ipos;
+        }
+
+        // next should be the exponent '^' 
+        if(str[ipos] != '^'){
+            out.exponent = 0;
+            return ipos;
+        }
+        ++ipos;
+        if(ipos > str.size()){
+            return 0;
+        }
+
+        // skip optional whitespaces
+        ipos = str.find_first_not_of(" \t", ipos);
+        if(ipos == str.npos){
+            return 0;
+        }
+
+        // next should be the exponent number
+        std::size_t exponent = 0;
+        const std::size_t result = parse<std::size_t>(exponent, str, ipos);
+        if(result == 0){
+            return 0;
+        }else{
+            out.exponent = exponent;
+            return result;
+        }
+    }
+
     template<class T, auto Storage>
-    std::size_t parse(std::string_view str, NewPolynom<T, Storage>& p, std::string_view var="x"){
-        if(var.empty())
-        {
-            return 0;
-        }
+    std::size_t parse(NewPolynom<T, Storage>& out, std::string_view string, std::string_view varname = "x"){
 
-        std::size_t order = 0;
-        std::size_t consumed = 0;
-        std::size_t pos = 0;
-        bool first_term = true;
-        clearPolynomialTerm term;
-        while(parse_polynomial_term(str, var, pos, first_term, term))
-        {
-            if(term.power == std::numeric_limits<std::size_t>::max())
-            {
-                return 0;
-            }
-            if(term.power > order)
-            {
-                order = term.power;
-            }
-            consumed = term.end;
-            pos = term.end;
-            first_term = false;
-        }
-
-        if(first_term)
-        {
-            return 0;
-        }
-
-        const std::size_t required_size = order + 1;
-        if constexpr(StorageTraits<Storage>::type != EStorageType::Dynamic){
-            if(required_size > StorageTraits<Storage>::capacity){
-                return 0;
-            }
-        }
-
-        p.resize(required_size);
-        for(std::size_t i = 0; i < p.size(); ++i){
-            p[i] = T{};
-        }
-
-        pos = 0;
-        first_term = true;
-        while(parse_polynomial_term(str, var, pos, first_term, term))
-        {
-            p[term.power] += static_cast<T>(term.coefficient);
-            pos = term.end;
-            first_term = false;
-        }
-
-        return consumed;
+        return 0;
     }
 
 } // namespace name

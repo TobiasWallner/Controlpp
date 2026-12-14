@@ -171,7 +171,7 @@ TEST(NewPolynom, views_are_implicitly_constructible_from_polynomial_lvalues)
     mutable_view[0] = 4.0;
     EXPECT_DOUBLE_EQ(polynomial[0], 4.0);
 }
-
+/*
 TEST(NewPolynom, parse_polynomial_examples)
 {
     using namespace controlpp;
@@ -314,7 +314,7 @@ TEST(NewPolynom, parse_polynomial_returns_zero_for_empty_variable)
     EXPECT_DOUBLE_EQ(polynomial[0], 7.0);
     EXPECT_DOUBLE_EQ(polynomial[1], 8.0);
 }
-
+*/
 TEST(NewPolynom, Static_addition){
     using namespace controlpp;
 
@@ -550,4 +550,149 @@ TEST(NewPolynom, two_dynamic_rvalue_subtraction_instantiates)
     EXPECT_DOUBLE_EQ(result[0], 5.0);
     EXPECT_DOUBLE_EQ(result[1], 4.0);
     EXPECT_DOUBLE_EQ(result[2], 5.0);
+}
+
+TEST(parse_polynom_therm, parse_constant){
+    std::string_view str = "3";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 0);
+
+}
+
+TEST(parse_polynom_therm, parse_constant_with_spaces_1){
+    std::string_view str = "   3";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 0);
+}
+
+TEST(parse_polynom_therm, parse_constant_with_spaces_2){
+    std::string_view str = "3   ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 0);
+}
+
+TEST(parse_polynom_therm, parse_constant_with_spaces_3){
+    std::string_view str = "\t3  ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 0);
+}
+
+TEST(parse_polynom_therm, parse_linear){
+    std::string_view str = "3x";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_linear_spaces_1){
+    std::string_view str = " 3x";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+
+TEST(parse_polynom_therm, parse_linear_spaces_2){
+    std::string_view str = " 3 x";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_linear_spaces_3){
+    std::string_view str = " 3 x ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+
+TEST(parse_polynom_therm, parse_linear_spaces_4){
+    std::string_view str = "\t3 x ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_linear_spaces_5){
+    std::string_view str = "\t3\tx ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+
+TEST(parse_polynom_therm, parse_linear_spaces_6){
+    std::string_view str = "\t3\tx\t";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+
+TEST(parse_polynom_therm, parse_linear_spaces_7){
+    std::string_view str = " \t 3 \t x \t ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
 }
