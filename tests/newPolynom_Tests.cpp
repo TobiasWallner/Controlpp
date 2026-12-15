@@ -559,6 +559,7 @@ TEST(parse_polynom_therm, parse_constant){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 0);
 
@@ -571,6 +572,7 @@ TEST(parse_polynom_therm, parse_constant_with_spaces_1){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 0);
 }
@@ -582,6 +584,7 @@ TEST(parse_polynom_therm, parse_constant_with_spaces_2){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 0);
 }
@@ -593,6 +596,7 @@ TEST(parse_polynom_therm, parse_constant_with_spaces_3){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 0);
 }
@@ -604,6 +608,7 @@ TEST(parse_polynom_therm, parse_linear){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -616,6 +621,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_1){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -629,6 +635,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_2){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -641,6 +648,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_3){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -654,6 +662,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_4){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -666,6 +675,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_5){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -679,6 +689,7 @@ TEST(parse_polynom_therm, parse_linear_spaces_6){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
@@ -692,7 +703,134 @@ TEST(parse_polynom_therm, parse_linear_spaces_7){
     std::size_t out_pos = parse_polynom_term(term, str);
 
     ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
     EXPECT_EQ(term.param, 3);
     EXPECT_EQ(term.exponent, 1);
 
+}
+
+TEST(parse_polynom_therm, parse_linear_mult_7){
+    std::string_view str = "3*x";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_linear_mult_spaces_7){
+    std::string_view str = "  3   *  x   ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_linear_mult_tabs_7){
+    std::string_view str = "\t3\t\t*\t\t\t\tx\t";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 1);
+
+}
+
+TEST(parse_polynom_therm, parse_exponent){
+    std::string_view str = "3x^2";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 3);
+    EXPECT_EQ(term.exponent, 2);
+}
+
+TEST(parse_polynom_therm, parse_negative){
+    std::string_view str = "-1";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, -1);
+    EXPECT_EQ(term.exponent, 0);
+}
+
+TEST(parse_polynom_therm, parse_x_with_positive_sign){
+    std::string_view str = "+ x";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 1);
+    EXPECT_EQ(term.exponent, 1);
+}
+
+TEST(parse_polynom_therm, parse_negative_quadratic){
+    std::string_view str = "-3x^2";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, -3);
+    EXPECT_EQ(term.exponent, 2);
+}
+
+TEST(parse_polynom_therm, parse_qubic_with_positive_sign_and_multiplication){
+    std::string_view str = " + 43 * x ^ 4 ";
+
+    controlpp::PolynomTerm<float> term; 
+    std::size_t out_pos = parse_polynom_term(term, str);
+
+    ASSERT_NE(out_pos, 0);
+    ASSERT_NE(out_pos, str.npos);
+    EXPECT_EQ(term.param, 43);
+    EXPECT_EQ(term.exponent, 4);
+}
+
+TEST(parse_polynom, parse_polynomial){
+    controlpp::NewPolynom<double, controlpp::Bounded{10}> p;
+    std::string_view str = "-1 + x -3x^2 + 43 * x ^ 4 ";
+    const std::size_t pos = controlpp::parse(p, str);
+
+    ASSERT_NE(pos, 0);
+    ASSERT_NE(pos, str.npos);
+    ASSERT_EQ(p.size(), 5);
+    EXPECT_FLOAT_EQ(p[0], -1);
+    EXPECT_FLOAT_EQ(p[1], 1);
+    EXPECT_FLOAT_EQ(p[2], -3);
+    EXPECT_FLOAT_EQ(p[3], 0);
+    EXPECT_FLOAT_EQ(p[4], 43);
+}
+
+TEST(parse_polynom, polynom_from_string){
+    std::string_view str = "-1 + x -3x^2 + 43 * x ^ 4 ";
+    const auto p = controlpp::NewPolynom<double, controlpp::Bounded{10}>::from(str);
+
+    ASSERT_EQ(p.size(), 5);
+    EXPECT_FLOAT_EQ(p[0], -1);
+    EXPECT_FLOAT_EQ(p[1], 1);
+    EXPECT_FLOAT_EQ(p[2], -3);
+    EXPECT_FLOAT_EQ(p[3], 0);
+    EXPECT_FLOAT_EQ(p[4], 43);
 }

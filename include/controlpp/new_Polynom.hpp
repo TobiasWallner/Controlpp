@@ -25,8 +25,7 @@ namespace controlpp{
 
     // Non-owning views are invalidated when the polynomial reallocates or is destroyed.
     template<class T, bool IsConst>
-    class BasicNewPolynomView
-    {
+    class BasicNewPolynomView{
     public:
         using value_type = T;
         using size_type = std::size_t;
@@ -195,6 +194,10 @@ namespace controlpp{
     template<class T>
     using ConstNewPolynomView = BasicNewPolynomView<T, true>;
 
+    // Forward declaration
+    template<class T, auto Storage>
+    std::size_t parse(NewPolynom<T, Storage>& out, std::string_view str, std::size_t ipos = 0, std::string_view varname = "x");
+
 
     /**
      * @brief Polynom
@@ -256,6 +259,12 @@ namespace controlpp{
             NewPolynom& operator=(const std::initializer_list<U>& ilist){
                 this->assign(ilist);
                 return *this;
+            }
+
+            static NewPolynom from(std::string_view str, std::size_t pos = 0, std::string_view var = "x"){
+                NewPolynom poly;
+                (void)parse(poly, str, pos, var);
+                return poly;
             }
 
             template<std::convertible_to<T> U>
@@ -337,6 +346,10 @@ namespace controlpp{
                 }else { // dynamic 
                     return this->vector_.resize(n);
                 }  
+            }
+
+            void clear(){
+                this->resize(0);
             }
 
             void reserve(std::size_t n){
@@ -728,7 +741,7 @@ namespace controlpp{
     requires (!std::same_as<T, bool>)
     std::size_t parse(T& out, std::string_view str, std::size_t pos){
         if (pos >= str.size()){
-            return 0;
+            return str.npos;
         }
 
         T value{};
@@ -737,7 +750,7 @@ namespace controlpp{
 
         const auto result = std::from_chars(first, last, value, 10);
         if (result.ec != std::errc{} || result.ptr == first){
-            return 0;
+            return str.npos;
         }
 
         out = value;
@@ -747,7 +760,7 @@ namespace controlpp{
     template<std::floating_point T>
     std::size_t parse(T& out, std::string_view str, std::size_t pos){
         if (pos >= str.size()){
-            return 0;
+            return str.npos;
         }
 
         T value{};
@@ -756,13 +769,26 @@ namespace controlpp{
 
         const auto result = std::from_chars(first, last, value, std::chars_format::general);
         if (result.ec != std::errc{} || result.ptr == first){
-            return 0;
+            return str.npos;
         }
 
         out = value;
         return static_cast<std::size_t>(result.ptr - str.data());
     }
 
+    /**
+     * @brief Parses a single polynomial term
+     * 
+     * Parses a single polynomial term like: 
+     * 3, 3x, 3*x, 3x^2, 3*x^2, ...
+     * 
+     * @param out The out parameter, the polynom will be stored here
+     * @param str The input string to parse from
+     * @param pos The position at which to start parsing in the input string
+     * @param var The name of the variable being used
+     * 
+     * @returns The position after the characters that have been parsed into the `out` term or `str.npos` if no term could be parsed or an error occurred.
+     */
     template<class T>
     std::size_t parse_polynom_term(PolynomTerm<T>& out, std::string_view str, std::size_t pos = 0, std::string_view var = "x"){
         out.param = T(0);
@@ -772,39 +798,45 @@ namespace controlpp{
         // skip spaces
         ipos = str.find_first_not_of(" \t", ipos);
         if(ipos == str.npos){
-            return 0;
+            return str.npos;
         }
 
         bool positive = true;
         // parse optional sign
         if(str[ipos] == '-'){
-            positive = true;
+            positive = false;
             ++ipos;
             if(ipos > str.size()){
-                return 0;
+                return str.npos;
             }
+        }else if(str[ipos] == '+'){
+            ++ipos;
         }
 
         // skip spaces
         ipos = str.find_first_not_of(" \t", ipos);
         if(ipos == str.npos){
-            return 0;
+            return str.npos;
         }
 
         // try parsing the parameter
         T param{};
         const std::size_t pos_n = parse<T>(param, str, ipos);
-        if(pos_n == 0){
+        if(pos_n == str.npos){
             out.param = positive ? 1 : (-1);
         }else{
             out.param = positive ? param : (-param);
             ipos = pos_n;
 
             // skip optional whitespaces and multiplication *
-            ipos = str.find_first_not_of(" \t", ipos);
-            if(ipos == str.npos){
-                return ipos;
-            }   
+            {
+                const std::size_t pos_n = str.find_first_not_of(" \t", ipos);
+                if(pos_n == str.npos){
+                    // valid parse if there is nothing left
+                    return ipos; 
+                }   
+                ipos = pos_n;
+            }
 
             if(str[ipos] == '*'){
                 ++ipos;
@@ -818,7 +850,7 @@ namespace controlpp{
         // skip optional whitespaces
         ipos = str.find_first_not_of(" \t", ipos);
         if(ipos == str.npos){
-            return 0;
+            return str.npos;
         }
 
         // next should be the variable
@@ -832,42 +864,78 @@ namespace controlpp{
         ipos += var.size(); 
 
         // skip optional whitespaces
-        ipos = str.find_first_not_of(" \t", ipos);
-        if(ipos == str.npos){
-            return ipos;
+        {
+            const size_t pos_n = str.find_first_not_of(" \t", ipos);
+            if(pos_n == str.npos){
+                return ipos;
+            }
+            ipos = pos_n;
         }
 
         // next should be the exponent '^' 
         if(str[ipos] != '^'){
-            out.exponent = 0;
             return ipos;
         }
         ++ipos;
         if(ipos > str.size()){
-            return 0;
+            return str.npos;
         }
 
         // skip optional whitespaces
         ipos = str.find_first_not_of(" \t", ipos);
         if(ipos == str.npos){
-            return 0;
+            return str.npos;
         }
 
         // next should be the exponent number
-        std::size_t exponent = 0;
+        std::size_t exponent = str.npos;
         const std::size_t result = parse<std::size_t>(exponent, str, ipos);
-        if(result == 0){
-            return 0;
+        if(result == str.npos){
+            return str.npos;
         }else{
             out.exponent = exponent;
             return result;
         }
     }
 
+    /**
+     * @brief Parses a string into a polynomial
+     */
     template<class T, auto Storage>
-    std::size_t parse(NewPolynom<T, Storage>& out, std::string_view string, std::string_view varname = "x"){
+    std::size_t parse(NewPolynom<T, Storage>& out, std::string_view str, std::size_t ipos, std::string_view varname){
+        // clear for a clean rewrite
+        out.clear();
 
-        return 0;
+        // find largest exponent
+        std::size_t max_exponent = 0;
+        {
+            PolynomTerm<T> term;
+            std::size_t pos = ipos;
+            while((pos < str.size()) && (pos != str.npos)){
+                pos = parse_polynom_term(term, str, pos, varname);
+                if(pos != str.npos){
+                    max_exponent = std::max(max_exponent, term.exponent);
+                }
+            }
+        }
+
+        // resize polynomial to largest exponent
+        out.resize(max_exponent + 1);
+
+        // parse and accumulate
+        
+        PolynomTerm<T> term;
+        std::size_t result = ipos;
+        std::size_t pos = ipos;
+        while((pos < str.size()) && (pos != str.npos)){
+            pos = parse_polynom_term(term, str, pos, varname);
+            if(pos != str.npos){
+                out[term.exponent] += term.param;
+                result = pos;
+            }
+        }
+    
+        return result;
     }
 
 } // namespace name
