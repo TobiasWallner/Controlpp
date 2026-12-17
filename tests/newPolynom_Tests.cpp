@@ -1,5 +1,5 @@
 
-#include <controlpp/new_Polynom.hpp>
+#include <controlpp/NewPolynom.hpp>
 
 #include <complex>
 #include <gtest/gtest.h>
@@ -833,4 +833,26 @@ TEST(parse_polynom, polynom_from_string){
     EXPECT_FLOAT_EQ(p[2], -3);
     EXPECT_FLOAT_EQ(p[3], 0);
     EXPECT_FLOAT_EQ(p[4], 43);
+}
+
+TEST(NewPolynom, multiplication){
+    /* ```
+     * (1 + x + x^2) * (2 + 2x) = 
+     *  2 + 2x + 2x^2
+     *      2x + 2x^2 + 2x^3
+     * ----------------------------------
+     *  2 + 4x + 4x^2 + 2x^3
+     * ```
+     */
+
+    controlpp::NewPolynom<float, 3> p1{1, 1, 1};
+    controlpp::NewPolynom<float, 2> p2{2, 2};
+    controlpp::NewPolynom<float, 4> result = p1 * p2;
+    
+    ASSERT_EQ(result.size(), 4);
+    ASSERT_EQ(result.order(), 3);
+    EXPECT_FLOAT_EQ(result[0], 2);
+    EXPECT_FLOAT_EQ(result[1], 4);
+    EXPECT_FLOAT_EQ(result[2], 4);
+    EXPECT_FLOAT_EQ(result[3], 2);
 }

@@ -1,4 +1,4 @@
-#include <controlpp/new_Polynom.hpp>
+#include <controlpp/NewPolynom.hpp>
 
 namespace controlpp
 {

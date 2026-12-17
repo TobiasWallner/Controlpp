@@ -1,6 +1,6 @@
 #include <iostream>
 
-#include <controlpp/new_Polynom.hpp>
+#include <controlpp/NewPolynom.hpp>
 
 int main(){
 

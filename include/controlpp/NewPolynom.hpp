@@ -229,8 +229,13 @@ namespace controlpp{
         public:
 
             NewPolynom(){
-                this->vector_.setZero();
+                this->vector_.set_zero();
             };
+
+            NewPolynom(const NewPolynom&) = default;
+            NewPolynom(NewPolynom&&) = default;
+            NewPolynom& operator=(const NewPolynom&) = default;
+            NewPolynom& operator=(NewPolynom&&) = default;
 
             template<std::convertible_to<T> U>
             NewPolynom(const std::initializer_list<U>& ilist){
@@ -252,8 +257,6 @@ namespace controlpp{
             template<class U, int Rows, int Cols>
             requires(Rows == 1 || Cols == 1)
             NewPolynom(const Eigen::Matrix<U, Rows, Cols>& values){this->assign(values);};
-
-
 
             template<std::convertible_to<T> U>
             NewPolynom& operator=(const std::initializer_list<U>& ilist){
@@ -298,7 +301,7 @@ namespace controlpp{
 
             template<std::ranges::input_range R>
             requires(!std::is_array_v<std::remove_cvref_t<R>>)
-            void assign_range(R&& range){this->assign(range.begin(), range.end());}
+            void assign(R&& range){this->assign(range.begin(), range.end());}
 
             template<std::size_t Count>
             void assign(const T (&values)[Count]){this->assign(values, Count);}
@@ -501,27 +504,19 @@ namespace controlpp{
     // -----------------------------------------------------------------------------------------------------
 
     template<auto S1, auto S2>
-    consteval auto polynomial_addition_storage()
-    {
+    consteval auto polynomial_addition_storage(){
         constexpr EStorageType kind1 = StorageTraits<S1>::type;
         constexpr EStorageType kind2 = StorageTraits<S2>::type;
         constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
         constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
-        constexpr std::size_t max_capacity = ((capacity1 > capacity2) ? capacity1 : capacity2);
+        constexpr std::size_t result_capacity = ((capacity1 > capacity2) ? capacity1 : capacity2);
 
-        if constexpr (kind1 == EStorageType::Dynamic ||
-                      kind2 == EStorageType::Dynamic)
-        {
+        if constexpr (kind1 == EStorageType::Dynamic || kind2 == EStorageType::Dynamic){
             return Dynamic;
-        }
-        else if constexpr (kind1 == EStorageType::Bounded ||
-                           kind2 == EStorageType::Bounded)
-        {
-            return Bounded{max_capacity};
-        }
-        else
-        {
-            return max_capacity;
+        }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
+            return Bounded{result_capacity};
+        }else{
+            return result_capacity;
         }
     }
 
@@ -598,10 +593,14 @@ namespace controlpp{
             return p2;
         }
     }
+    
 
     // operator -
     // ---------------------------------------------------------------------------------------------------------------------
 
+    /**
+     * @brief Polynomial subtraction
+     */
     template<class T1, class T2, auto S1, auto S2>
     auto operator-(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
         -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), polynomial_addition_storage<S1, S2>()>
@@ -624,6 +623,9 @@ namespace controlpp{
         return result;
     }
 
+    /**
+     * @brief Polynom subtraction specialised for lhs lvalues
+     */
     template<class T1, class T2, auto S2>
     auto operator-(NewPolynom<T1, Dynamic>&& p1, const NewPolynom<T2, S2>& p2)
         -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), Dynamic>
@@ -639,6 +641,9 @@ namespace controlpp{
         return p1;
     }
 
+    /**
+     * @brief Polynomial subtractions 
+     */
     template<class T1, class T2, auto S1>
     auto operator-(const NewPolynom<T1, S1>& p1, NewPolynom<T2, Dynamic>&& p2)
         -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), Dynamic>
@@ -675,6 +680,72 @@ namespace controlpp{
             return p2;
         }
     }
+
+    // operator *
+    // ---------------------------------------------------------------------------------------------------------------------
+
+    template<auto S1, auto S2>
+    consteval auto polynomial_multiplication_storage(){
+        constexpr EStorageType kind1 = StorageTraits<S1>::type;
+        constexpr EStorageType kind2 = StorageTraits<S2>::type;
+        constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
+        constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
+        constexpr std::size_t result_capacity = capacity1 + capacity2 - 1;
+
+        if constexpr (kind1 == EStorageType::Dynamic || kind2 == EStorageType::Dynamic){
+            return Dynamic;
+        }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
+            return Bounded{result_capacity};
+        }else{
+            return result_capacity;
+        }
+    }
+
+    /**
+     * @brief Polynomial multiplication
+     * 
+     * 
+     */
+    template<class T1, class T2, auto S1, auto S2>
+    auto operator*(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() * std::declval<T2>()), polynomial_multiplication_storage<S1, S2>()>{
+        using result_value_type = decltype(std::declval<T1>() * std::declval<T2>());
+        constexpr auto result_storage = polynomial_multiplication_storage<S1, S2>();
+        NewPolynom<result_value_type, result_storage> result;
+        result.set_zero();
+
+        const std::size_t result_size = p1.size() + p2.size() - 1;
+        if constexpr (StorageTraits<result_storage>::type != EStorageType::Static){
+            result.resize(result_size);
+        }
+
+        if constexpr (StorageTraits<result_storage>::type == EStorageType::Static){
+            if constexpr (StorageTraits<S1>::capacity < StorageTraits<S2>::capacity){
+                for(std::size_t i = 0; i < p2.size(); ++i){
+                    result.vector().vector().segment(i, p1.size()) += p1.vector().vector() * p2[i];
+                }
+            }else{
+                for(std::size_t i = 0; i < p1.size(); ++i){
+                    result.vector().vector().segment(i, p2.size()) += p2.vector().vector() * p1[i];
+                }
+            }
+        }else{
+            if(p1.size() > p2.size()){
+                for(std::size_t i = 0; i < p2.size(); ++i){
+                    result.vector().vector().segment(i, p1.size()) += p1.vector().vector() * p2[i];
+                }
+            }else{
+                for(std::size_t i = 0; i < p1.size(); ++i){
+                    result.vector().vector().segment(i, p2.size()) += p2.vector().vector() * p1[i];
+                }
+            }
+        }
+
+        result.trim(); // trim to check if therms have cancelled
+        return result;
+    }
+
+    // TOOD: make add, sub, mul, div functions with and without providing the out result for storage
 
     // Formating
     // ---------------------------------------------------------------------------------------
