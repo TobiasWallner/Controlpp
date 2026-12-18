@@ -387,6 +387,9 @@ namespace controlpp{
                 }
             }
 
+            /**
+             * @todo Make `vector()` return the eigen vector or a map of it and not the controlpp::Vector which is just a storage container
+             */
             vector_type& vector() {return this->vector_;}
             const vector_type& vector() const {return this->vector_;}
 
@@ -676,7 +679,37 @@ namespace controlpp{
         return std::move(p2);
     }
 
+    /**
+     * @brief polynomial in place addition
+     */
+    template<class T1, class T2, auto S1, auto S2>
+    NewPolynom<T1, S1>& operator+=(NewPolynom<T1, S1>& self, const NewPolynom<T2, S2>& other)
+    {
+        const std::size_t result_size = (self.size() > other.size()) ? self.size() : other.size();
+        self.resize(result_size);
 
+        for (std::size_t i = 0; (i < other.size()) && (i < self.size()); ++i){
+            self[i] += other[i];
+        }
+
+        self.trim(); // trim to check if therms have cancelled
+        return self;
+    }
+    
+    /**
+     * @brief polynomial in place addition with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    NewPolynom<T1, S1>& operator+=(NewPolynom<T1, S1>& self, const T2& scalar)
+    {
+        if(self.size() == 0){
+            self.resize(1);
+        }
+        self[0] += scalar;
+        self.trim(); // trim to check if therms have cancelled
+        return self;
+    }
 
     // operator -
     // ---------------------------------------------------------------------------------------------------------------------
@@ -854,6 +887,38 @@ namespace controlpp{
         }
     }
 
+    /**
+     * @brief polynomial in place subtraction
+     */
+    template<class T1, class T2, auto S1, auto S2>
+    NewPolynom<T1, S1>& operator-=(NewPolynom<T1, S1>& self, const NewPolynom<T2, S2>& other)
+    {
+        const std::size_t result_size = (self.size() > other.size()) ? self.size() : other.size();
+        self.resize(result_size);
+
+        for (std::size_t i = 0; (i < other.size()) && (i < self.size()); ++i){
+            self[i] -= other[i];
+        }
+
+        self.trim(); // trim to check if therms have cancelled
+        return self;
+    }
+    
+    /**
+     * @brief polynomial in place subtraction with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    NewPolynom<T1, S1>& operator-=(NewPolynom<T1, S1>& self, const T2& scalar)
+    {
+        if(self.size() == 0){
+            self.resize(1);
+        }
+        self[0] -= scalar;
+        self.trim(); // trim to check if therms have cancelled
+        return self;
+    }
+
     // operator *
     // ---------------------------------------------------------------------------------------------------------------------
 
@@ -958,10 +1023,34 @@ namespace controlpp{
         return std::move(p2);
     }
 
-    template<class T, std::size_t DivSize, std::size_t ModSize>
+    /**
+     * @brief Polynomial in place multiplication
+     */
+    template<class T1, class T2, auto S1, auto S2>
+    NewPolynom<T1, S1>& operator*=(NewPolynom<T1, S1>& self, const NewPolynom<T2, S2>& other)
+    {
+        self = self * other;
+        return self;
+    }
+
+    /**
+     * @brief Polynomial in place multiplication with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    NewPolynom<T1, S1>& operator*=(NewPolynom<T1, S1>& self, const T2& scalar)
+    {
+        self.vector().vector() *= scalar;
+        return self;
+    }
+
+    // operator /
+    // ---------------------------------------------------------------------------------------------------------------------
+
+    template<class T, auto DivStorage, auto ModStorage>
     struct PolynomDivModResult{
-        NewPolynom<T, DivSize> div;
-        NewPolynom<T, ModSize> mod;
+        NewPolynom<T, DivStorage> div;
+        NewPolynom<T, ModStorage> mod;
     };
 
     template<auto S1, auto S2>
@@ -1001,32 +1090,119 @@ namespace controlpp{
         }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
             return Bounded{std::max(capacity1, capacity2)};
         }else{
-            return capacity2 - 1;
+            return (capacity2 > 1) ? capacity2 - 1 : 1;
         }
     }
-/*
+
+    /**
+     * @brief Polynomial division with remainder
+     * 
+     * Calculates the quotient and remainder of two polynomials.
+     * 
+     * Harden division and modulo. 
+     * Handle stray zero coefficients and near zero coefficients. 
+     * Handle division by zero polynomial.
+     * Make numerically more stable by using a threshold for zero coefficients relative to their previous value before subtraction. 
+     */
     template<class T1, class T2, auto S1, auto S2>
-    auto operator*(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+    auto div_mod(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
         -> PolynomDivModResult<
-                decltype(std::declval<T1>() * std::declval<T2>()), 
+                decltype(std::declval<T1>() / std::declval<T2>()), 
                 polynomial_div_storage<S1, S2>(),
                 polynomial_mod_storage<S1, S2>()>
     {
-        PolynomDivModResult<
-                decltype(std::declval<T1>() * std::declval<T2>()), 
-                polynomial_div_storage<S1, S2>(),
-                polynomial_mod_storage<S1, S2>()> result;
+        using result_value_type = decltype(std::declval<T1>() / std::declval<T2>());
         
         const std::size_t div_size = ((p1.size() + 1) > p2.size()) 
-                                        ? ((capacity1 + 1) - capacity2) 
+                                        ? ((p1.size() + 1) - p2.size()) 
                                         : 0;
-        for(std::size_t i; i < div_size; ++i){
 
+        NewPolynom<result_value_type, polynomial_div_storage<S1, S2>()> quotient;
+        quotient.resize(div_size);
+        NewPolynom<result_value_type, S1> remainder = p1;
+
+        for(std::size_t i; i < div_size; ++i){
+            // calculate the division result for this iteration
+            quotient[div_size - 1 - i] = remainder[p1.size() - 1 - i] / p2[p2.size() - 1];
+
+            // calculate the remainder for this iteration
+            remainder -= quotient[div_size - 1 - i] * p2;
+            remainder[p1.size() - 1 - i] = 0; // set the last element to exact zero, as it is now part of the quotient
+            remainder.trim(); // trim to check if therms have cancelled
         }
 
-        
+        PolynomDivModResult<result_value_type, polynomial_div_storage<S1, S2>(), polynomial_mod_storage<S1, S2>()> result;
+        result.div = std::move(quotient);
+        result.mod = std::move(remainder);
+        return result;
     }
-*/
+
+    template<class T1, class T2, auto S1, auto S2>
+    inline auto operator/(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() / std::declval<T2>()), polynomial_div_storage<S1, S2>()>
+    {
+        const auto result = div_mod(p1, p2);
+        return std::move(result.div);
+    }
+
+    /**
+     * @brief Polynomial division with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator/ (const NewPolynom<T1, S1>& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() / std::declval<T2>()), S1>
+    {
+        using result_value_type = decltype(std::declval<T1>() / std::declval<T2>());
+        NewPolynom<result_value_type, S1> result = p1;
+        result.vector().vector() /= p2;
+        return result;
+    }
+
+    /**
+     * @brief Polynomial division with scalar
+     * 
+     * Optimised for rvalue polynomials, modifies the polynomial in place.
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator/ (NewPolynom<T1, S1>&& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() / std::declval<T2>()), S1>
+    {
+        p1.vector().vector() /= p2;
+        return std::move(p1);
+    }
+
+    /**
+     * @brief Polynomial in place division with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    NewPolynom<T1, S1>& operator/=(NewPolynom<T1, S1>& self, const T2& scalar)
+    {
+        self.vector().vector() /= scalar;
+        return self;
+    }
+    
+    /**
+     * @brief Polynomial in place division
+     */
+    template<class T1, class T2, auto S1, auto S2>
+    NewPolynom<T1, S1>& operator/=(NewPolynom<T1, S1>& self, const NewPolynom<T2, S2>& other)
+    {
+        self = self / other;
+        return self;
+    }
+
+
+    template<class T1, class T2, auto S1, auto S2>
+    inline auto operator%(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() / std::declval<T2>()), polynomial_mod_storage<S1, S2>()>
+    {
+        const auto result = div_mod(p1, p2);
+        return std::move(result.mod);
+    }
+
 
     // Formating
     // ---------------------------------------------------------------------------------------

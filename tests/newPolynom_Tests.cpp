@@ -918,3 +918,35 @@ TEST(NewPolynom, scalar_minus_polynomial){
     }
     EXPECT_EQ(polynomial[0], 1);
 }
+
+TEST(NewPolynom, polynomial_division_by_scalar){
+    using Polynomial = controlpp::NewPolynom<double, controlpp::Dynamic>;
+    const Polynomial polynomial{2.0, 4.0, 6.0};
+
+    auto lvalue_result = polynomial / 2.0;
+    auto rvalue_result = Polynomial{2.0, 4.0, 6.0} / 2.0;
+
+    static_assert(std::same_as<decltype(lvalue_result), Polynomial>);
+    static_assert(std::same_as<decltype(rvalue_result), Polynomial>);
+    for (const auto* result : {&lvalue_result, &rvalue_result}){
+        ASSERT_EQ(result->size(), 3U);
+        EXPECT_DOUBLE_EQ((*result)[0], 1.0);
+        EXPECT_DOUBLE_EQ((*result)[1], 2.0);
+        EXPECT_DOUBLE_EQ((*result)[2], 3.0);
+    }
+    EXPECT_DOUBLE_EQ(polynomial[0], 2.0);
+}
+
+TEST(NewPolynom, polynomial_division){
+    using Polynomial = controlpp::NewPolynom<double, controlpp::Dynamic>;
+    const Polynomial dividend{2.0, 3.0, 1.0};
+    const Polynomial divisor{1.0, 1.0};
+    const Polynomial expected_quotient{2.0, 1.0};
+
+    const Polynomial quotient = dividend / divisor;
+
+    ASSERT_EQ(quotient.size(), expected_quotient.size());
+    for (std::size_t i = 0; i < expected_quotient.size(); ++i){
+        EXPECT_DOUBLE_EQ(quotient[i], expected_quotient[i]);
+    }
+}
