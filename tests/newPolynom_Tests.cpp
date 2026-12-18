@@ -112,6 +112,31 @@ TEST(NewPolynom, eval_promotes_result_for_complex_input)
     EXPECT_DOUBLE_EQ(result.imag(), 2.0);
 }
 
+TEST(NewPolynom, eval_complex_values)
+{
+    using namespace controlpp;
+
+    const NewPolynom<double, Dynamic> p{1.0, -5.0, 2.0};
+    const std::complex<double> inputs[] = {
+        {0.0, 1.0},
+        {1.0, 1.0},
+        {0.0, -1.0},
+    };
+    std::complex<double> outputs[3]{};
+
+    p.eval(outputs, 3, inputs, 3);
+
+    const std::complex<double> expected[] = {
+        {-1.0, -5.0},
+        {-4.0, -1.0},
+        {-1.0, 5.0},
+    };
+    for(std::size_t i = 0; i < 3; ++i){
+        EXPECT_DOUBLE_EQ(outputs[i].real(), expected[i].real());
+        EXPECT_DOUBLE_EQ(outputs[i].imag(), expected[i].imag());
+    }
+}
+
 TEST(NewPolynom, eval_empty_polynomial)
 {
     using namespace controlpp;
