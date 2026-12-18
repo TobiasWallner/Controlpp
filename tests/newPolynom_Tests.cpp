@@ -82,6 +82,23 @@ TEST(NewPolynom, eval_scalar)
     EXPECT_DOUBLE_EQ(p(3.0), 4.0);
 }
 
+TEST(NewPolynom, eval_double_values)
+{
+    using namespace controlpp;
+
+    NewPolynom<double, Dynamic> p{1.0, -5.0, 2.0};
+    const double inputs[] = {-2.0, -1.0, 0.0, 1.0, 2.0};
+    double outputs[5]{};
+    constexpr std::size_t value_count = sizeof(inputs) / sizeof(inputs[0]);
+
+    p.eval(outputs, value_count, inputs, value_count);
+
+    const double expected[] = {19.0, 8.0, 1.0, -2.0, -1.0};
+    for(std::size_t i = 0; i < value_count; ++i){
+        EXPECT_DOUBLE_EQ(outputs[i], expected[i]) << "input: " << inputs[i];
+    }
+}
+
 TEST(NewPolynom, eval_promotes_result_for_complex_input)
 {
     using namespace controlpp;
@@ -833,6 +850,15 @@ TEST(parse_polynom, polynom_from_string){
     EXPECT_FLOAT_EQ(p[2], -3);
     EXPECT_FLOAT_EQ(p[3], 0);
     EXPECT_FLOAT_EQ(p[4], 43);
+}
+
+TEST(parse_polynom, ends_with_newline){
+    std::string_view str = "-1 + x \n  ";
+    const auto p = controlpp::NewPolynom<double, controlpp::Bounded{10}>::from(str);
+
+    ASSERT_EQ(p.size(), 2);
+    EXPECT_FLOAT_EQ(p[0], -1);
+    EXPECT_FLOAT_EQ(p[1], 1);
 }
 
 TEST(NewPolynom, multiplication){

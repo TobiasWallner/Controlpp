@@ -184,18 +184,26 @@ namespace controlpp{
         {
             using result_type = decltype(T{} * x + T{});
             result_type result{};
-            for (size_type i = size_; i > 0; --i)
-            {
+            for (size_type i = size_; i > 0; --i){
                 result = result * x + data_[i - 1];
             }
             return result;
         }
 
         template<class U>
-        auto operator()(const U& x) const -> decltype(this->eval(x))
+        auto operator() (const U& x) const -> decltype(T{} * x + T{})
         {
-            return eval(x);
+            return this->eval(x);
         }
+
+        void eval(T* out, std::size_t out_size, const T* in, std::size_t in_size){
+            Eigen::Map<Eigen::Array<T, Eigen::Dynamic, 1>> out_map(out, static_cast<Eigen::Index>(out_size));
+            Eigen::Map<const Eigen::Array<T, Eigen::Dynamic, 1>> in_map(in, static_cast<Eigen::Index>(in_size));
+            for(std::size_t i = this->size_; i > 0; --i){
+                out_map = out_map * in_map + data_[i - 1];
+            }
+        }
+
     };
 
     template<class T>
@@ -274,6 +282,9 @@ namespace controlpp{
                 return *this;
             }
 
+            /**
+             * @todo change: return an `std::optional` or `std::expected`
+             */
             static NewPolynom from(std::string_view str, std::size_t pos = 0, std::string_view var = "x"){
                 NewPolynom poly;
                 (void)parse(poly, str, pos, var);
@@ -488,6 +499,27 @@ namespace controlpp{
             T operator()(const T& x) const {
                 return this->eval(x);
             }
+
+            void eval(T* out, std::size_t out_size, const T* in, std::size_t in_size){
+                Eigen::Map<Eigen::Array<T, Eigen::Dynamic, 1>> y(out, static_cast<Eigen::Index>(out_size));
+                Eigen::Map<const Eigen::Array<T, Eigen::Dynamic, 1>> x(in, static_cast<Eigen::Index>(in_size));
+                for(auto itr = this->crbegin(); itr != this->crend(); ++itr){
+                    y *= x;
+                    y += *itr;
+                }
+            }
+
+            template<class U>
+            void eval(U* out, std::size_t out_size, const U* in, std::size_t in_size) const
+            {
+                Eigen::Map<Eigen::Array<U, Eigen::Dynamic, 1>> y(out, static_cast<Eigen::Index>(out_size));
+                Eigen::Map<const Eigen::Array<U, Eigen::Dynamic, 1>> x(in, static_cast<Eigen::Index>(in_size));
+                for(auto itr = this->crbegin(); itr != this->crend(); ++itr){
+                    y *= x;
+                    y += *itr;
+                }
+            }
+
 
     };
 
@@ -1331,6 +1363,7 @@ namespace controlpp{
      * Parses a single polynomial term like: 
      * 3, 3x, 3*x, 3x^2, 3*x^2, ...
      * 
+     * 
      * @param out The out parameter, the polynom will be stored here
      * @param str The input string to parse from
      * @param pos The position at which to start parsing in the input string
@@ -1369,11 +1402,14 @@ namespace controlpp{
         }
 
         // try parsing the parameter
+        bool has_param = false;
         T param{};
         const std::size_t pos_n = parse<T>(param, str, ipos);
         if(pos_n == str.npos){
+            has_param = false;
             out.param = positive ? 1 : (-1);
         }else{
+            has_param = true;
             out.param = positive ? param : (-param);
             ipos = pos_n;
 
@@ -1405,6 +1441,11 @@ namespace controlpp{
         // next should be the variable
         if(str.substr(ipos, var.size()) != var){
             out.exponent = 0;
+            if(has_param == true){
+                return ipos;
+            }else{
+                return str.npos;
+            }
             return ipos;
         }
 

@@ -152,4 +152,7 @@ if(CONTROLPP_ENABLE_EXAMPLES)
 
     add_executable(controlpp_example_polynom examples/polynom.cpp)
     target_link_libraries(controlpp_example_polynom PRIVATE controlpp::controlpp)
+
+    add_executable(draw_polynom examples/draw_polynom.cpp)
+    target_link_libraries(draw_polynom PRIVATE controlpp::controlpp)
 endif()
