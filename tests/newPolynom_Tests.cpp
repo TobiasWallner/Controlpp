@@ -856,3 +856,65 @@ TEST(NewPolynom, multiplication){
     EXPECT_FLOAT_EQ(result[2], 4);
     EXPECT_FLOAT_EQ(result[3], 2);
 }
+
+TEST(NewPolynom, rvalue_polynomial_times_scalar){
+    auto polynomial_times_scalar =
+        controlpp::NewPolynom<int, controlpp::Dynamic>{1, 2, 3} * 2;
+    static_assert(std::same_as<
+        decltype(polynomial_times_scalar),
+        controlpp::NewPolynom<int, controlpp::Dynamic>>);
+
+    ASSERT_EQ(polynomial_times_scalar.size(), 3);
+    EXPECT_EQ(polynomial_times_scalar[0], 2);
+    EXPECT_EQ(polynomial_times_scalar[1], 4);
+    EXPECT_EQ(polynomial_times_scalar[2], 6);
+}
+
+TEST(NewPolynom, scalar_times_rvalue_polynomial){
+    auto scalar_times_polynomial =
+        2 * controlpp::NewPolynom<int, controlpp::Dynamic>{1, 2, 3};
+    static_assert(std::same_as<
+        decltype(scalar_times_polynomial),
+        controlpp::NewPolynom<int, controlpp::Dynamic>>);
+
+    ASSERT_EQ(scalar_times_polynomial.size(), 3);
+    EXPECT_EQ(scalar_times_polynomial[0], 2);
+    EXPECT_EQ(scalar_times_polynomial[1], 4);
+    EXPECT_EQ(scalar_times_polynomial[2], 6);
+}
+
+TEST(NewPolynom, polynomial_minus_scalar){
+    using Polynomial = controlpp::NewPolynom<int, controlpp::Dynamic>;
+    const Polynomial polynomial{1, 2, 3};
+
+    auto lvalue_result = polynomial - 5;
+    auto rvalue_result = Polynomial{1, 2, 3} - 5;
+
+    static_assert(std::same_as<decltype(lvalue_result), Polynomial>);
+    static_assert(std::same_as<decltype(rvalue_result), Polynomial>);
+    for (const auto* result : {&lvalue_result, &rvalue_result}){
+        ASSERT_EQ(result->size(), 3U);
+        EXPECT_EQ((*result)[0], -4);
+        EXPECT_EQ((*result)[1], 2);
+        EXPECT_EQ((*result)[2], 3);
+    }
+    EXPECT_EQ(polynomial[0], 1);
+}
+
+TEST(NewPolynom, scalar_minus_polynomial){
+    using Polynomial = controlpp::NewPolynom<int, controlpp::Dynamic>;
+    const Polynomial polynomial{1, 2, 3};
+
+    auto lvalue_result = 5 - polynomial;
+    auto rvalue_result = 5 - Polynomial{1, 2, 3};
+
+    static_assert(std::same_as<decltype(lvalue_result), Polynomial>);
+    static_assert(std::same_as<decltype(rvalue_result), Polynomial>);
+    for (const auto* result : {&lvalue_result, &rvalue_result}){
+        ASSERT_EQ(result->size(), 3U);
+        EXPECT_EQ((*result)[0], 4);
+        EXPECT_EQ((*result)[1], -2);
+        EXPECT_EQ((*result)[2], -3);
+    }
+    EXPECT_EQ(polynomial[0], 1);
+}

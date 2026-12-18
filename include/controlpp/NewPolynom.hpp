@@ -23,6 +23,16 @@ namespace controlpp{
     template<class T=double, auto Storage=controlpp::Dynamic>
     class NewPolynom;
 
+    template<class>
+    struct is_new_polynom : std::false_type{};
+
+    template<class T, auto Storage>
+    struct is_new_polynom<NewPolynom<T, Storage>> : std::true_type{};
+
+    template<class T>
+    inline constexpr bool is_new_polynom_v =
+        is_new_polynom<std::remove_cvref_t<T>>::value;
+
     // Non-owning views are invalidated when the polynomial reallocates or is destroyed.
     template<class T, bool IsConst>
     class BasicNewPolynomView{
@@ -594,9 +604,172 @@ namespace controlpp{
         }
     }
     
+    /**
+     * @brief Polynomial addition with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator+(const NewPolynom<T1, S1>& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), S1>
+    {
+        using result_value_type = decltype(std::declval<T1>() + std::declval<T2>());
+        NewPolynom<result_value_type, S1> result = p1;
+        if(result.size() == 0){
+            result.resize(1);
+        }
+        result[0] += p2;
+        result.trim(); 
+        return result;
+    }
+
+    /**
+     * @brief Polynomial addition with scalar
+     * 
+     * Optimised for rvalue polynomials, modifies the polynomial in place.
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator+(NewPolynom<T1, S1>&& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), S1>
+    {
+        if(p1.size() == 0){
+            p1.resize(1);
+        }
+        p1[0] += p2;
+        p1.trim(); 
+        return std::move(p1);
+    }
+
+    /**
+     * @brief polynomial addition with lhs scalar and rhs polynomial
+     */
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T1>)
+    auto operator+(const T1& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), S2>
+    {
+        using result_value_type = decltype(std::declval<T1>() + std::declval<T2>());
+        NewPolynom<result_value_type, S2> result = p2;
+        if(result.size() == 0){
+            result.resize(1);
+        }
+        result[0] += p1;
+        result.trim(); 
+        return result;
+    }
+
+    /**
+     * @brief polynomial addition with lhs scalar and rhs polynomial
+     * 
+     * Optimised for rvalue polynomials, modifies the polynomial in place.
+     */
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T1>)
+    auto operator+(const T1& p1, NewPolynom<T2, S2>&& p2)
+        -> NewPolynom<decltype(std::declval<T1>() + std::declval<T2>()), S2>
+    {
+        if(p2.size() == 0){
+            p2.resize(1);
+        }
+        p2[0] += p1;
+        p2.trim(); 
+        return std::move(p2);
+    }
+
+
 
     // operator -
     // ---------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * @brief Polynomial subtraction with scalar
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator-(const NewPolynom<T1, S1>& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), S1>
+    {
+        using result_value_type = decltype(std::declval<T1>() - std::declval<T2>());
+        NewPolynom<result_value_type, S1> result = p1;
+        if(result.size() == 0){
+            result.resize(1);
+        }
+        result[0] = result[0] - p2;
+        result.trim();
+        return result;
+    }
+
+    /**
+     * @brief Polynomial subtraction with scalar
+     *
+     * Optimised for rvalue polynomials, modifies the polynomial in place.
+     */
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+        && std::same_as<decltype(std::declval<T1>() - std::declval<T2>()), T1>
+        && requires(T1& coefficient, const T2& scalar){ coefficient -= scalar; }
+    auto operator-(NewPolynom<T1, S1>&& p1, const T2& p2)
+        -> NewPolynom<T1, S1>
+    {
+        if(p1.size() == 0){
+            p1.resize(1);
+        }
+        p1[0] -= p2;
+        p1.trim();
+        return std::move(p1);
+    }
+
+    /**
+     * @brief Subtraction of a polynomial from a scalar
+     */
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T1>)
+    auto operator-(const T1& p1, const NewPolynom<T2, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() - std::declval<T2>()), S2>
+    {
+        using result_value_type = decltype(std::declval<T1>() - std::declval<T2>());
+        NewPolynom<result_value_type, S2> result = p2;
+        if(result.size() == 0){
+            result.resize(1);
+            result[0] = p1;
+        }else{
+            result[0] = p1 - p2[0];
+            for(std::size_t i = 1; i < result.size(); ++i){
+                result[i] = -static_cast<result_value_type>(p2[i]);
+            }
+        }
+        result.trim();
+        return result;
+    }
+
+    /**
+     * @brief Subtraction of an rvalue polynomial from a scalar
+     *
+     * Optimised for rvalue polynomials, modifies the polynomial in place.
+     */
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T1>)
+        && std::same_as<decltype(std::declval<T1>() - std::declval<T2>()), T2>
+        && std::convertible_to<T1, T2>
+        && requires(T1& scalar, T2& coefficient){
+            { scalar - coefficient } -> std::convertible_to<T2>;
+            { -coefficient } -> std::convertible_to<T2>;
+        }
+    auto operator-(const T1& p1, NewPolynom<T2, S2>&& p2)
+        -> NewPolynom<T2, S2>
+    {
+        if(p2.size() == 0){
+            p2.resize(1);
+            p2[0] = p1;
+        }else{
+            p2[0] = p1 - p2[0];
+            for(std::size_t i = 1; i < p2.size(); ++i){
+                p2[i] = -p2[i];
+            }
+        }
+        p2.trim();
+        return std::move(p2);
+    }
 
     /**
      * @brief Polynomial subtraction
@@ -690,14 +863,13 @@ namespace controlpp{
         constexpr EStorageType kind2 = StorageTraits<S2>::type;
         constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
         constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
-        constexpr std::size_t result_capacity = capacity1 + capacity2 - 1;
 
         if constexpr (kind1 == EStorageType::Dynamic || kind2 == EStorageType::Dynamic){
             return Dynamic;
         }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
-            return Bounded{result_capacity};
+            return Bounded{std::max(capacity1, capacity2)};
         }else{
-            return result_capacity;
+            return capacity1 + capacity2 - 1;
         }
     }
 
@@ -708,7 +880,8 @@ namespace controlpp{
      */
     template<class T1, class T2, auto S1, auto S2>
     auto operator*(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
-        -> NewPolynom<decltype(std::declval<T1>() * std::declval<T2>()), polynomial_multiplication_storage<S1, S2>()>{
+        -> NewPolynom<decltype(std::declval<T1>() * std::declval<T2>()), polynomial_multiplication_storage<S1, S2>()>
+    {
         using result_value_type = decltype(std::declval<T1>() * std::declval<T2>());
         constexpr auto result_storage = polynomial_multiplication_storage<S1, S2>();
         NewPolynom<result_value_type, result_storage> result;
@@ -745,7 +918,115 @@ namespace controlpp{
         return result;
     }
 
-    // TOOD: make add, sub, mul, div functions with and without providing the out result for storage
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+    auto operator*(const NewPolynom<T1, S1>& p1, const T2& p2)
+        -> NewPolynom<decltype(std::declval<T1>() * std::declval<T2>()), S1>
+    {
+        const NewPolynom<T1, S1> result = p1.vector().vector() * p2;
+        return result;
+    }
+
+    template<class T1, class T2, auto S1>
+    requires (!is_new_polynom_v<T2>)
+        && std::same_as<decltype(std::declval<T1>() * std::declval<T2>()), T1>
+        && requires(T1& coefficient, const T2& scalar){ coefficient *= scalar; }
+    auto operator*(NewPolynom<T1, S1>&& p1, const T2& p2)
+        -> NewPolynom<T1, S1>
+    {
+        p1.vector().vector() *= p2;
+        return std::move(p1);
+    }
+
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T2>)
+    auto operator*(const T2& p1, const NewPolynom<T1, S2>& p2)
+        -> NewPolynom<decltype(std::declval<T1>() * std::declval<T2>()), S2>
+    {
+        const NewPolynom<T1, S2> result = p2.vector().vector() * p1;
+        return result;
+    }
+
+    template<class T1, class T2, auto S2>
+    requires (!is_new_polynom_v<T1>)
+        && std::same_as<decltype(std::declval<T1>() * std::declval<T2>()), T2>
+        && requires(T2& coefficient, const T1& scalar){ coefficient *= scalar; }
+    auto operator*(const T1& p1, NewPolynom<T2, S2>&& p2)
+        -> NewPolynom<T2, S2>
+    {
+        p2.vector().vector() *= p1;
+        return std::move(p2);
+    }
+
+    template<class T, std::size_t DivSize, std::size_t ModSize>
+    struct PolynomDivModResult{
+        NewPolynom<T, DivSize> div;
+        NewPolynom<T, ModSize> mod;
+    };
+
+    template<auto S1, auto S2>
+    consteval auto polynomial_div_storage(){
+        constexpr EStorageType kind1 = StorageTraits<S1>::type;
+        constexpr EStorageType kind2 = StorageTraits<S2>::type;
+        constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
+        constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
+
+        /*
+        (1 + x + x^2 + x^3) : (1 + x) = x^2 + ...
+        */
+        //constexpr std::size_t result_capacity = ((capacity1 + 1) > capacity2) ? ((capacity1 + 1) - capacity2) : 0;
+
+        // but a static polynom could also divide by one that is smaller than its size.
+        // so worst case the result polynom has the same size than the lhs operand.
+
+        
+        if constexpr (kind1 == EStorageType::Dynamic || kind2 == EStorageType::Dynamic){
+            return Dynamic;
+        }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
+            return Bounded{std::max(capacity1, capacity2)};
+        }else{
+            return capacity1;
+        }
+    }
+
+    template<auto S1, auto S2>
+    consteval auto polynomial_mod_storage(){
+        constexpr EStorageType kind1 = StorageTraits<S1>::type;
+        constexpr EStorageType kind2 = StorageTraits<S2>::type;
+        constexpr std::size_t capacity1 = StorageTraits<S1>::capacity;
+        constexpr std::size_t capacity2 = StorageTraits<S2>::capacity;
+
+        if constexpr (kind1 == EStorageType::Dynamic || kind2 == EStorageType::Dynamic){
+            return Dynamic;
+        }else if constexpr (kind1 == EStorageType::Bounded || kind2 == EStorageType::Bounded){
+            return Bounded{std::max(capacity1, capacity2)};
+        }else{
+            return capacity2 - 1;
+        }
+    }
+/*
+    template<class T1, class T2, auto S1, auto S2>
+    auto operator*(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+        -> PolynomDivModResult<
+                decltype(std::declval<T1>() * std::declval<T2>()), 
+                polynomial_div_storage<S1, S2>(),
+                polynomial_mod_storage<S1, S2>()>
+    {
+        PolynomDivModResult<
+                decltype(std::declval<T1>() * std::declval<T2>()), 
+                polynomial_div_storage<S1, S2>(),
+                polynomial_mod_storage<S1, S2>()> result;
+        
+        const std::size_t div_size = ((p1.size() + 1) > p2.size()) 
+                                        ? ((capacity1 + 1) - capacity2) 
+                                        : 0;
+        for(std::size_t i; i < div_size; ++i){
+
+        }
+
+        
+    }
+*/
 
     // Formating
     // ---------------------------------------------------------------------------------------
