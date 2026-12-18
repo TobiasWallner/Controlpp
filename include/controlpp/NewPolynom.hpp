@@ -519,9 +519,24 @@ namespace controlpp{
                     y += *itr;
                 }
             }
-
-
     };
+
+    /**
+     * @brief Namespace for Predefined polynomials
+     */
+    namespace polynom{
+        /**
+         * @brief The x variable as a polynomial
+         * @details uses double
+         */
+        const NewPolynom<double, 2> x{0.0, 1.0};
+
+        /**
+         * @brief The x variable as a polynomial
+         * @details uses float
+         */
+        const NewPolynom<float, 2> xf{0.0f, 1.0f};
+    }
 
     template<class T, bool IsConst>
     template<auto Storage>

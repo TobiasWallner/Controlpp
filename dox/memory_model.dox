@@ -1,0 +1,11 @@
+/**
+
+@page memory_model Memory Model
+
+This librarys memory model uses 3 different container types to store data
+- **static**: statically allocated buffers on the stack that grow with the operations. The result grows large enough to always store the result.
+- **bounded**: statically allocated buffers on the stack with dynamic runtime size that do not grow with operations. The result is always the size of the largest input operand.
+- **dynamic**: dynamically allocated buffers on the heap with runtime size and capacity. However, a small stack allocated buffer is being used to prevent small allocations as a small buffer optimisation.
+
+
+*/

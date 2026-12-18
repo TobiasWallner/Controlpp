@@ -59,6 +59,58 @@ TEST(NewPolynom, construct_static_from_smaller_initializer_list){
     EXPECT_EQ(p[3], 0);
 }
 
+
+TEST(NewPolynom, construct_static_from_expression){
+    using namespace controlpp::polynom;
+    controlpp::NewPolynom<double, 4> p = 1 + 2*x + 3*x*x;
+    EXPECT_EQ(p.size(), 4);
+    EXPECT_EQ(p.capacity(), 4);
+    EXPECT_EQ(p.order(), 2);
+    EXPECT_EQ(p[0], 1);
+    EXPECT_EQ(p[1], 2);
+    EXPECT_EQ(p[2], 3);
+    EXPECT_EQ(p[3], 0);
+}
+
+TEST(NewPolynom, construct_static_from_smaller_static){
+    using namespace controlpp;
+    NewPolynom<double, 4> p1{1, 2, 3};
+    NewPolynom<double, 4> p2 = p1;
+    EXPECT_EQ(p2.size(), 4);
+    EXPECT_EQ(p2.capacity(), 4);
+    EXPECT_EQ(p2.order(), 2);
+    EXPECT_EQ(p2[0], 1);
+    EXPECT_EQ(p2[1], 2);
+    EXPECT_EQ(p2[2], 3);
+    EXPECT_EQ(p2[3], 0);
+}
+
+TEST(NewPolynom, construct_static_from_dynamic){
+    using namespace controlpp;
+    NewPolynom<double, Dynamic> p1{1, 2, 3};
+    NewPolynom<double, 4> p2 = p1;
+    EXPECT_EQ(p2.size(), 4);
+    EXPECT_EQ(p2.capacity(), 4);
+    EXPECT_EQ(p2.order(), 2);
+    EXPECT_EQ(p2[0], 1);
+    EXPECT_EQ(p2[1], 2);
+    EXPECT_EQ(p2[2], 3);
+    EXPECT_EQ(p2[3], 0);
+}
+
+TEST(NewPolynom, construct_bounded_from_dynamic){
+    using namespace controlpp;
+    NewPolynom<double, Dynamic> p1{1, 2, 3};
+    NewPolynom<double, Bounded{4}> p2 = p1;
+    EXPECT_EQ(p2.size(), p1.size());
+    EXPECT_EQ(p2.capacity(), 4);
+    EXPECT_EQ(p2.order(), 2);
+    EXPECT_EQ(p2[0], 1);
+    EXPECT_EQ(p2[1], 2);
+    EXPECT_EQ(p2[2], 3);
+    EXPECT_EQ(p2[3], 0);
+}
+
 TEST(NewPolynom, construct_static_from_pointer_and_size){
     using namespace controlpp;
     int array[] = {1, 2, 3};
