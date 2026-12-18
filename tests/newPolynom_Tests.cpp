@@ -937,7 +937,7 @@ TEST(NewPolynom, polynomial_division_by_scalar){
     EXPECT_DOUBLE_EQ(polynomial[0], 2.0);
 }
 
-TEST(NewPolynom, polynomial_division){
+TEST(NewPolynom, polynomial_division_operator){
     using Polynomial = controlpp::NewPolynom<double, controlpp::Dynamic>;
     const Polynomial dividend{2.0, 3.0, 1.0};
     const Polynomial divisor{1.0, 1.0};
@@ -945,8 +945,20 @@ TEST(NewPolynom, polynomial_division){
 
     const Polynomial quotient = dividend / divisor;
 
-    ASSERT_EQ(quotient.size(), expected_quotient.size());
-    for (std::size_t i = 0; i < expected_quotient.size(); ++i){
-        EXPECT_DOUBLE_EQ(quotient[i], expected_quotient[i]);
-    }
+    ASSERT_EQ(quotient.order(), expected_quotient.order());
+    EXPECT_EQ(quotient, expected_quotient);
+}
+
+
+TEST(NewPolynom, polynomial_remainder_operator){
+    using Polynomial = controlpp::NewPolynom<double, controlpp::Dynamic>;
+    const Polynomial dividend{2.0, 3.0, 1.0};
+    const Polynomial divisor{1.0, 1.0};
+    const Polynomial expected_remainder{0.0};
+
+    const Polynomial remainder = dividend % divisor;
+
+    ASSERT_EQ(remainder.order(), expected_remainder.order());
+    
+    EXPECT_EQ(remainder, expected_remainder);
 }

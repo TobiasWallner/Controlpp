@@ -511,6 +511,27 @@ namespace controlpp{
     {
     }
 
+    // Operator ==
+    // -----------------------------------------------------------------------------------------------------
+    template<class T1, class T2, auto S1, auto S2>
+    bool operator==(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+    {
+        const std::size_t p1_order = p1.order();
+        const std::size_t p2_order = p2.order();
+        
+        if(p1_order != p2_order){
+            return false;
+        }
+
+        const auto result = p1.vector().vector().head(p1_order) == p2.vector().vector().head(p1_order);
+        return result;
+    }
+
+    template<class T1, class T2, auto S1, auto S2>
+    bool operator!=(const NewPolynom<T1, S1>& p1, const NewPolynom<T2, S2>& p2)
+    {
+        return !(p1 == p2);
+    }
 
 
     // Operator +
